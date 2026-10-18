@@ -1,0 +1,77 @@
+# Fairness: pgvector gets the same total CPU/memory as the Mongo side (mongod + mongot).
+x-mongo-limits: &mongo-limits
+  limits: {cpus: "2", memory: 4g}
+
+services:
+  pgvector:
+    image: pgvector/pgvector:0.8.1-pg17
+    environment:
+      POSTGRES_USER: bench
+      POSTGRES_PASSWORD: bench
+      POSTGRES_DB: bench
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    deploy:
+      resources:
+        limits: {cpus: "4", memory: 8g}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bench -d bench"]
+      interval: 5s
+      retries: 20
+
+  mongod:
+    image: mongodb/mongodb-community-server:8.2.2-ubi9
+    command:
+      - bash
+      - -c
+      - |
+        echo -n benchkeyfile0123456789 > /tmp/keyfile && chmod 400 /tmp/keyfile
+        exec mongod --replSet rs0 --bind_ip_all --keyFile /tmp/keyfile \
+          --setParameter mongotHost=mongot:27028 \
+          --setParameter searchIndexManagementHostAndPort=mongot:27028 \
+          --setParameter useGrpcForSearch=true
+    ports: ["27017:27017"]
+    volumes: [mongodata:/data/db]
+    deploy:
+      resources: *mongo-limits
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --eval 'db.hello().ok' | grep -q 1"]
+      interval: 5s
+      retries: 20
+
+  mongo-init:
+    image: mongodb/mongodb-community-server:8.2.2-ubi9
+    depends_on:
+      mongod: {condition: service_healthy}
+    restart: "no"
+    entrypoint:
+      - bash
+      - -c
+      - |
+        mongosh --host mongod --quiet --eval '
+          try { rs.status() } catch (e) { rs.initiate({_id: "rs0", members: [{_id: 0, host: "mongod:27017"}]}) }
+          while (!db.hello().isWritablePrimary) sleep(500);
+          const admin = db.getSiblingDB("admin");
+          if (!admin.getUser("root")) admin.createUser({user: "root", pwd: "bench", roles: ["root"]});
+        ' &&
+        mongosh --host mongod -u root -p bench --authenticationDatabase admin --quiet --eval '
+          const admin = db.getSiblingDB("admin");
+          if (!admin.getUser("mongot")) admin.createUser({user: "mongot", pwd: "mongot", roles: ["searchCoordinator"]});
+        '
+
+  mongot:
+    image: mongodb/mongodb-community-search:1.70.5
+    depends_on:
+      mongo-init: {condition: service_completed_successfully}
+    command: ["--config", "/mongot/config.yml"]
+    volumes:
+      - ./docker/mongot/config.yml:/mongot/config.yml:ro
+      - ./docker/mongot/password:/mongot/password:ro
+      - mongotdata:/data/mongot
+    deploy:
+      resources: *mongo-limits
+
+volumes:
+  pgdata:
+  mongodata:
+  mongotdata:
