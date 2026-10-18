@@ -7,3 +7,4 @@ __pycache__/
 results/raw/
 *.parquet
 results/env.json
+data/
