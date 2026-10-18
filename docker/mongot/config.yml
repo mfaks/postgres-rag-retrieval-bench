@@ -20,11 +20,3 @@ healthCheck:
   address: 0.0.0.0:8080
 logging:
   verbosity: INFO
-# Defaults pause initial sync above 85% disk use, which a shared CI runner can exceed.
-advancedConfigs:
-  diskMonitor:
-    pauseInitialSyncThreshold: 0.96
-    resumeInitialSyncThreshold: 0.95
-    pauseReplicationThreshold: 0.97
-    resumeReplicationThreshold: 0.96
-    crashThreshold: 0.99
