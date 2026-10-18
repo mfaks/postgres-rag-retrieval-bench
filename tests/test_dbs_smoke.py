@@ -22,9 +22,7 @@ async def test_pgvector_insert_and_search():
 
 
 def test_mongo_insert_and_search():
-    client = pymongo.MongoClient(
-        "mongodb://root:bench@localhost:27017/?authSource=admin&directConnection=true"
-    )
+    client = pymongo.MongoClient("mongodb://localhost:27017/?directConnection=true")
     coll = client.bench.smoke
     coll.drop()
     coll.insert_one({"_id": 1, "embedding": VEC})

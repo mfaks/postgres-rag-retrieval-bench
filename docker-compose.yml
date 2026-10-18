@@ -1,7 +1,3 @@
-# Fairness: pgvector gets the same total CPU/memory as the Mongo side (mongod + mongot).
-x-mongo-limits: &mongo-limits
-  limits: {cpus: "2", memory: 4g}
-
 services:
   pgvector:
     image: pgvector/pgvector:0.8.1-pg17
@@ -19,68 +15,15 @@ services:
       interval: 5s
       retries: 20
 
-  mongod:
-    image: mongodb/mongodb-community-server:8.2.2-ubi9
-    command:
-      - bash
-      - -c
-      - |
-        echo -n benchkeyfile0123456789 > /tmp/keyfile && chmod 400 /tmp/keyfile
-        exec mongod --replSet rs0 --bind_ip_all --keyFile /tmp/keyfile \
-          --setParameter mongotHost=mongot:27028 \
-          --setParameter searchIndexManagementHostAndPort=mongot:27028 \
-          --setParameter useGrpcForSearch=true \
-          --setParameter searchTLSMode=disabled
+  mongo:
+    image: mongodb/mongodb-atlas-local:8.3.8-20261014T135244Z
     ports: ["27017:27017"]
-    volumes: [mongodata:/data/db]
+    volumes: [mongodata:/data/db, mongot:/data/mongot]
     deploy:
-      resources: *mongo-limits
-    healthcheck:
-      test: ["CMD-SHELL", "mongosh --quiet --eval 'db.hello().ok' | grep -q 1"]
-      interval: 5s
-      retries: 20
-
-  mongo-init:
-    image: mongodb/mongodb-community-server:8.2.2-ubi9
-    depends_on:
-      mongod: {condition: service_healthy}
-    restart: "no"
-    network_mode: "service:mongod" # localhost exception only applies to local connections
-    entrypoint:
-      - bash
-      - -c
-      - |
-        # First run: localhost exception allows initiate + first user. Reruns: already done, errors ignored.
-        mongosh --host localhost --quiet --eval '
-          try { rs.initiate({_id: "rs0", members: [{_id: 0, host: "mongod:27017"}]}) } catch (e) {}
-          while (!db.hello().isWritablePrimary) sleep(500);
-          try { db.getSiblingDB("admin").createUser({user: "root", pwd: "bench", roles: ["root"]}) } catch (e) {}
-        ' &&
-        mongosh --host localhost -u root -p bench --authenticationDatabase admin --quiet --eval '
-          const admin = db.getSiblingDB("admin");
-          if (!admin.getUser("mongot")) admin.createUser({user: "mongot", pwd: "mongot", roles: ["searchCoordinator"]});
-        '
-
-  mongot:
-    image: mongodb/mongodb-community-search:1.70.5
-    depends_on:
-      mongo-init: {condition: service_completed_successfully}
-    # mongot rejects a password file that is not owner-only, which a bind mount cannot guarantee
-    entrypoint:
-      - sh
-      - -c
-      - echo -n mongot > /tmp/password && chmod 400 /tmp/password && exec /mongot-community/mongot --config /mongot-community/config.default.yml
-    volumes:
-      - ./docker/mongot/config.yml:/mongot-community/config.default.yml:ro # image entrypoint hardcodes this path
-      - mongotdata:/data/mongot
-    healthcheck:
-      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/localhost/8080'"]
-      interval: 5s
-      retries: 30
-    deploy:
-      resources: *mongo-limits
+      resources:
+        limits: {cpus: "4", memory: 8g}
 
 volumes:
   pgdata:
   mongodata:
-  mongotdata:
+  mongot:
