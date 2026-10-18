@@ -8,6 +8,8 @@ on:
 jobs:
   lint-test:
     runs-on: ubuntu-latest
+    env:
+      COMPOSE_FILE: docker-compose.yml:docker-compose.ci.yml
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -15,4 +17,16 @@ jobs:
           version: "0.13.1"
       - run: uv sync --locked
       - run: make lint
+      # Deletes dotnet, android, ghc and CodeQL from the runner. Any later step that needs them will break.
+      # Needed so disk use stays under mongot's 85% initial-sync pause threshold.
+      - name: free runner disk
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - run: make up
       - run: make test
+      - if: failure()
+        run: docker compose logs
+      - if: always()
+        run: docker compose down -v
