@@ -1,5 +1,6 @@
 .PHONY: up load bench plots test lint
 
+# Returns once containers are healthy, not once a search index is queryable; only the smoke test waits for that.
 up:
 	docker compose up -d --wait
 	uv run python -m bench.env
