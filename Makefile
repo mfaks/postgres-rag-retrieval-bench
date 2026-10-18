@@ -2,6 +2,7 @@
 
 up:
 	docker compose up -d --wait
+	uv run python -m bench.env
 
 load:
 	uv run python -m bench.data
