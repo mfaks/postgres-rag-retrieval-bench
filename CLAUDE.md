@@ -14,6 +14,10 @@ Use [Conventional Commits](https://www.conventionalcommits.org): `type(scope): s
 
 Examples: `docs(readme): add reproduce section`, `feat(backends): add pgvector adapter`, `ci: run smoke test on pull requests`.
 
+### Methodology
+
+The build guide (`spec.pdf`) is gitignored and not present in clones or worktrees. Its requirements are in `docs/methodology.md`. Read it before choosing infrastructure or designing an experiment, and record deviations as ADRs in `docs/adr/`.
+
 ### Domain docs
 
 Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
