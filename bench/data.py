@@ -1,5 +1,6 @@
 """Build the base, held-out and query sets and the ground truth (ADR 0002), into `data/`."""
 
+import hashlib
 import json
 import urllib.request
 from pathlib import Path
@@ -134,7 +135,8 @@ def prepare(ids, vectors, cfg: dict) -> tuple[dict, dict]:
 
 def main() -> None:
     cfg = yaml.safe_load(Path("config/experiments.yaml").read_text())["data"]
-    ids, vectors = load_shards(download(cfg["dataset"], cfg["revision"], DATA_DIR / "raw"))
+    paths = download(cfg["dataset"], cfg["revision"], DATA_DIR / "raw")
+    ids, vectors = load_shards(paths)
     sets, manifest = prepare(ids, vectors, cfg)
     del ids, vectors
     sets["ground_truth"] = ground_truth(
@@ -143,6 +145,7 @@ def main() -> None:
     for name, array in sets.items():
         np.save(DATA_DIR / f"{name}.npy", array)
     manifest |= {
+        "shards": {p.name: hashlib.file_digest(p.open("rb"), "sha256").hexdigest() for p in paths},
         "dataset": cfg["dataset"],
         "revision": cfg["revision"],
         "model": cfg["model"],
