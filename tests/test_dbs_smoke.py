@@ -1,12 +1,28 @@
 """Insert one row in each DB and vector-search it. Needs `make up`."""
 
+import os
 import time
 
 import asyncpg
 import pymongo
+import pytest
 from pgvector.asyncpg import register_vector
 
 VEC = [1.0, 0.0, 0.0]
+INDEX_TIMEOUT_S = float(os.environ.get("SMOKE_INDEX_TIMEOUT", "180"))
+
+
+def _wait_queryable(coll, name):
+    """mongot indexes asynchronously; fail with elapsed time if the index never turns queryable."""
+    start = time.monotonic()
+    while (elapsed := time.monotonic() - start) < INDEX_TIMEOUT_S:
+        if any(i.get("queryable") for i in coll.list_search_indexes(name)):
+            print(f"search index '{name}' queryable after {elapsed:.1f}s")
+            return
+        time.sleep(1)
+    pytest.fail(
+        f"search index '{name}' not queryable after {elapsed:.1f}s (timeout {INDEX_TIMEOUT_S:.0f}s)"
+    )
 
 
 async def test_pgvector_insert_and_search():
@@ -53,13 +69,6 @@ def test_mongo_insert_and_search():
             }
         }
     ]
-    deadline = time.time() + 120  # mongot builds the index asynchronously
-    while time.time() < deadline:
-        try:
-            hits = list(coll.aggregate(pipeline))
-        except pymongo.errors.OperationFailure:
-            hits = []
-        if hits:
-            break
-        time.sleep(2)
+    _wait_queryable(coll, "smoke")
+    hits = list(coll.aggregate(pipeline))
     assert [h["_id"] for h in hits] == [1]

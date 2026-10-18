@@ -9,4 +9,4 @@ def test_write_env_records_hardware_os_docker_and_digests(tmp_path):
     env = json.loads(path.read_text())
     assert {"hardware", "os", "docker_version", "image_digests"} <= env.keys()
     assert env["hardware"]["cpu_count"] > 0
-    assert set(env["image_digests"]) == {"pgvector", "mongod", "mongot"}
+    assert set(env["image_digests"]) == {"pgvector", "mongo"}

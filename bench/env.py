@@ -28,7 +28,6 @@ def write_env(path: Path = Path("results/env.json")) -> dict:
         "image_digests": {
             name: _docker("image", "inspect", "--format", "{{index .RepoDigests 0}}", svc["image"])
             for name, svc in services.items()
-            if name != "mongo-init"
         },
     }
     path.parent.mkdir(parents=True, exist_ok=True)
