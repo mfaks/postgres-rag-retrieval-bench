@@ -26,6 +26,16 @@ Everything in the guide is a hypothesis. Reports state what was measured, includ
 | Language | Python 3.12 in v1; Go service (`service-go/`) in v2 | Fastest path to correct numbers |
 | Mongo driver | PyMongo `AsyncMongoClient`, not Motor | Motor is deprecated |
 
+## Data
+
+From the build guide's Phase 1.
+
+- Use a public precomputed embedding dataset, 100k to 500k vectors, so load and index build take minutes, not hours.
+- L2-normalize the vectors and use cosine or inner-product similarity in both databases.
+- Split into three disjoint sets: base (preloaded), held-out (written during runs) and queries.
+- Assign every base and held-out vector a `session_id` (for example 1,000 sessions) with a skewed distribution: a few heavy sessions, many light ones.
+- Compute exact top-k (k = 10) per (session, query) by brute force over that session's vectors.
+
 ## Experiments
 
 | ID | Question | Vary | Measure | Priority |
