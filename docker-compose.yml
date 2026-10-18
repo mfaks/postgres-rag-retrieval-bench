@@ -1,7 +1,6 @@
 # Fairness: pgvector gets the same total CPU/memory as the Mongo side (mongod + mongot).
-# Sized to fit a 2-CPU CI runner.
 x-mongo-limits: &mongo-limits
-  limits: {cpus: "1", memory: 2g}
+  limits: {cpus: "2", memory: 4g}
 
 services:
   pgvector:
@@ -14,7 +13,7 @@ services:
     volumes: [pgdata:/var/lib/postgresql/data]
     deploy:
       resources:
-        limits: {cpus: "2", memory: 4g}
+        limits: {cpus: "4", memory: 8g}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U bench -d bench"]
       interval: 5s
