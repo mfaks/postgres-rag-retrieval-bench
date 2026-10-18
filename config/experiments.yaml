@@ -1,1 +1,18 @@
 # one named config per run; filled in by later issues
+
+# Vector source and split (docs/adr/0002-dataset.md). `make load` writes data/.
+data:
+  dataset: KShivendu/dbpedia-entities-openai-1M
+  revision: af9b8869cc2d8debbd254d77737865bb09a2067f
+  model: text-embedding-ada-002
+  expected_rows: 1000000
+  dim: 1536
+  seed: 42
+  oversample: 0.04
+  # total = base + held_out + query
+  base: 200000
+  held_out: 95000
+  query: 5000
+  sessions: 1000
+  zipf_s: 1.0
+  k: 10
