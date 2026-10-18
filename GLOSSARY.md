@@ -30,6 +30,7 @@ Terms as used in this repo. Source: `agent-memory-benchmark-guide.pdf`. If code,
 - **Write ratio**: fraction of steps that are writes (0.2, 0.5, 0.8).
 - **Run**: one named config in `config/experiments.yaml` at one point (agent count, ratio, repetition), producing one Parquet of raw per-op latencies. Never aggregate before analysis.
 - **Warm-up**: the first minute of a run, discarded.
+- **Reset**: restoring the store to the base state before each run. pgvector: delete written rows, then `VACUUM` (or reindex if the index is bloated). Mongo: delete written rows, then wait for **mongot** to catch up. Both end with a row-count check.
 
 ## Freshness
 
