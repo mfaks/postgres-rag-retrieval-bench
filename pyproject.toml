@@ -1,0 +1,36 @@
+[project]
+name = "agent-memory-bench"
+version = "0.1.0"
+description = "pgvector vs MongoDB Vector Search as agent memory under concurrent load"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "asyncpg==0.32.0",
+    "pgvector==0.5.1",
+    "pymongo==4.19.0",
+    "numpy==2.5.4",
+    "pandas==3.0.6",
+    "pyarrow==26.0.0",
+    "matplotlib==3.11.2",
+    "psutil==7.2.2",
+    "pyyaml==6.0.3",
+    "fastapi==0.146.0",
+    "uvicorn==0.54.0",
+    "mcp==2.3.0",
+]
+
+[tool.uv]
+package = false
+
+[dependency-groups]
+dev = ["pytest==9.1.1", "pytest-asyncio==1.4.0", "ruff==0.17.1"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
