@@ -17,6 +17,8 @@ jobs:
           version: "0.13.1"
       - run: uv sync --locked
       - run: make lint
+      # Deletes dotnet, android, ghc and CodeQL from the runner. Any later step that needs them will break.
+      # Needed so disk use stays under mongot's 85% initial-sync pause threshold.
       - name: free runner disk
         run: |
           df -h /
