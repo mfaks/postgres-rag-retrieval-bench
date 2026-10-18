@@ -50,14 +50,22 @@ def test_recall_at_k_rejects_empty_truth():
 def test_ground_truth_is_exact_top_k_within_each_session():
     base = np.array([[1, 0], [0, 1], [0.6, 0.8], [0.8, 0.6]], dtype=np.float32)
     sessions = np.array([0, 0, 1, 0])
-    queries = np.array([[1, 0], [0, 1]], dtype=np.float32)
-    gt = ground_truth(base, sessions, queries, n_sessions=3, k=2)
+    query = np.array([[1, 0], [0, 1]], dtype=np.float32)
+    gt = ground_truth(base, sessions, query, n_sessions=3, k=2)
     assert gt.shape == (3, 2, 2)
     assert gt[0, 0].tolist() == [0, 3]
     assert gt[0, 1].tolist() == [1, 3]
     # sessions smaller than k are padded with -1
     assert gt[1, 0].tolist() == [2, -1]
     assert gt[2, 1].tolist() == [-1, -1]
+
+
+def test_ground_truth_breaks_score_ties_by_lower_id():
+    # ids 0 and 1 tie for second place; argpartition alone returned [2, 1]
+    base = np.array([[0, 1], [0, 1], [1, 0]], dtype=np.float32)
+    query = np.array([[1, 0]], dtype=np.float32)
+    gt = ground_truth(base, np.zeros(3, dtype=np.int32), query, n_sessions=1, k=2)
+    assert gt[0, 0].tolist() == [2, 0]
 
 
 @pytest.mark.parametrize("rows,dim", [(199, 8), (200, 7)])
@@ -70,8 +78,8 @@ def test_prepare_returns_disjoint_unit_norm_sets_without_duplicates():
     sets, manifest = prepare(*_dataset(dup_ids=3), CFG)
     assert sets["base"].shape == (60, 8)
     assert sets["held_out"].shape == (30, 8)
-    assert sets["queries"].shape == (10, 8)
-    everything = np.concatenate([sets["base"], sets["held_out"], sets["queries"]])
+    assert sets["query"].shape == (10, 8)
+    everything = np.concatenate([sets["base"], sets["held_out"], sets["query"]])
     np.testing.assert_allclose(np.linalg.norm(everything, axis=1), 1, rtol=1e-6)
     # disjoint and duplicate-free: all 100 rows are distinct
     assert len(np.unique(everything, axis=0)) == 100

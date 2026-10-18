@@ -17,14 +17,14 @@ HF = "https://huggingface.co"
 def download(dataset: str, revision: str, raw_dir: Path) -> list[Path]:
     """Fetch every parquet shard at a pinned revision, skipping shards already on disk."""
     with urllib.request.urlopen(f"{HF}/api/datasets/{dataset}/tree/{revision}/data") as r:
-        listing = [f for f in json.load(r) if f["path"].endswith(".parquet")]
+        listing = [e for e in json.load(r) if e["path"].endswith(".parquet")]
     raw_dir.mkdir(parents=True, exist_ok=True)
     paths = []
-    for f in sorted(listing, key=lambda f: f["path"]):
-        path = raw_dir / Path(f["path"]).name
-        if not path.exists() or path.stat().st_size != f["size"]:
+    for entry in sorted(listing, key=lambda e: e["path"]):
+        path = raw_dir / Path(entry["path"]).name
+        if not path.exists() or path.stat().st_size != entry["size"]:
             part = path.with_suffix(".part")
-            url = f"{HF}/datasets/{dataset}/resolve/{revision}/{f['path']}"
+            url = f"{HF}/datasets/{dataset}/resolve/{revision}/{entry['path']}"
             urllib.request.urlretrieve(url, part)
             part.rename(path)
         paths.append(path)
@@ -53,20 +53,21 @@ def recall_at_k(returned, truth, k: int = 10) -> float:
     return len(truth & {int(r) for r in returned[:k]}) / len(truth)
 
 
-def ground_truth(base, base_sessions, queries, n_sessions: int, k: int = 10) -> np.ndarray:
-    """Exact top-k base ids by inner product, per (session, query); -1 pads sessions under k."""
-    gt = np.full((n_sessions, len(queries), k), -1, dtype=np.int32)
+def ground_truth(base, base_sessions, query, n_sessions: int, k: int = 10) -> np.ndarray:
+    """Exact top-k base ids by inner product, ties to the lower id, per (session, query);
+    -1 pads sessions under k."""
+    gt = np.full((n_sessions, len(query), k), -1, dtype=np.int32)
     order = np.argsort(base_sessions, kind="stable")
     bounds = np.searchsorted(base_sessions[order], np.arange(n_sessions + 1))
     for s in range(n_sessions):
         ids = order[bounds[s] : bounds[s + 1]]
         if len(ids) == 0:
             continue
-        scores = base[ids] @ queries.T  # (session size, queries)
-        kk = min(k, len(ids))
-        top = np.argpartition(-scores, kk - 1, axis=0)[:kk]
-        top = np.take_along_axis(top, np.argsort(-np.take_along_axis(scores, top, 0), 0), 0)
-        gt[s, :, :kk] = ids[top].T
+        scores = query @ base[ids].T  # (query, session size)
+        n_top = min(k, len(ids))
+        # ids ascend within a session, so a stable sort orders by (-score, id)
+        top = np.argsort(-scores, axis=1, kind="stable")[:, :n_top]
+        gt[s, :, :n_top] = ids[top]
     return gt
 
 
@@ -88,7 +89,9 @@ def prepare(ids, vectors, cfg: dict) -> tuple[dict, dict]:
         "seed": cfg["seed"],
         "rows": len(vectors),
         "dim": cfg["dim"],
-        "norm_stats": {f: float(getattr(norms, f)()) for f in ("min", "max", "mean", "std")},
+        "norm_stats": {
+            stat: float(getattr(norms, stat)()) for stat in ("min", "max", "mean", "std")
+        },
         "duplicate_ids": len(ids) - len(np.unique(ids)),
     }
     rng = np.random.default_rng(cfg["seed"])
@@ -107,7 +110,7 @@ def prepare(ids, vectors, cfg: dict) -> tuple[dict, dict]:
     sets = {
         "base": sample[:n_base],
         "held_out": sample[n_base : n_base + n_held],
-        "queries": sample[n_base + n_held :],
+        "query": sample[n_base + n_held :],
     }
     n_sessions = cfg["sessions"]
     sizes = {}
@@ -133,6 +136,11 @@ def prepare(ids, vectors, cfg: dict) -> tuple[dict, dict]:
     return sets, manifest
 
 
+def sha256(path: Path) -> str:
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
 def main() -> None:
     cfg = yaml.safe_load(Path("config/experiments.yaml").read_text())["data"]
     paths = download(cfg["dataset"], cfg["revision"], DATA_DIR / "raw")
@@ -140,12 +148,12 @@ def main() -> None:
     sets, manifest = prepare(ids, vectors, cfg)
     del ids, vectors
     sets["ground_truth"] = ground_truth(
-        sets["base"], sets["base_sessions"], sets["queries"], cfg["sessions"], cfg["k"]
+        sets["base"], sets["base_sessions"], sets["query"], cfg["sessions"], cfg["k"]
     )
     for name, array in sets.items():
         np.save(DATA_DIR / f"{name}.npy", array)
     manifest |= {
-        "shards": {p.name: hashlib.file_digest(p.open("rb"), "sha256").hexdigest() for p in paths},
+        "shards": {p.name: sha256(p) for p in paths},
         "dataset": cfg["dataset"],
         "revision": cfg["revision"],
         "model": cfg["model"],
