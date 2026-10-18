@@ -15,4 +15,9 @@ jobs:
           version: "0.13.1"
       - run: uv sync --locked
       - run: make lint
+      - run: make up
       - run: make test
+      - if: failure()
+        run: docker compose logs
+      - if: always()
+        run: docker compose down -v

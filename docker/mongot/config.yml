@@ -1,10 +1,12 @@
 syncSource:
   replicaSet:
     hostAndPort: mongod:27017
-    username: mongot
-    passwordFile: /mongot/password
-    authSource: admin
-    tls: false
+    scramAuth:
+      username: mongot
+      authSource: admin
+      passwordFile: /tmp/password
+      tls:
+        enabled: false
 storage:
   dataPath: /data/mongot
 server:
