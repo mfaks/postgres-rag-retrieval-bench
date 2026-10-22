@@ -8,9 +8,6 @@ Terms as used in this repo. Source: `agent-memory-benchmark-guide.pdf`. If code,
 - **Session**: one agent's tenant scope. Every memory has a `session_id` and every search filters by it. Sizes are skewed: a few **heavy** sessions, many **light** ones.
 - **Backend**: a memory store behind the common `Backend` protocol (`setup`, `bulk_load`, `write`, `search`, `close`). Two exist: **pgvector** and **Mongo**.
 - **Adapter**: the code implementing `Backend` for one database. Everything above adapters is backend-agnostic.
-- **Memory service**: the FastAPI layer over adapters (`POST /memories`, `POST /memories/search`) with pooling and backpressure.
-- **MCP server**: the FastMCP layer over the same adapters, exposing `write_memory` and `search_memory`. Tools reference vectors by index so calls stay small.
-- **Entry path**: how a client reaches a backend: **direct** (adapter call), **service** (HTTP) or **MCP**.
 
 ## Data
 
@@ -37,8 +34,7 @@ Terms as used in this repo. Source: `agent-memory-benchmark-guide.pdf`. If code,
 - **Probe**: write a memory, then poll search until its id appears in the top 10.
 - **Lag**: time from write acknowledgement to the id first appearing in search results. Resolution is limited by the poll interval.
 - **Timeout rate**: share of probes where the id never appeared within the timeout.
-- **Read-your-writes**: a search sees the same session's earlier acknowledged writes. pgvector gives it by default. Mongo needs the service-level fix below.
-- **Read-your-writes mode**: optional service feature. A short per-session buffer of recent writes is merged into Mongo search results.
+- **Read-your-writes**: a search sees the same session's earlier acknowledged writes. pgvector gives it by default. Mongo does not; E4 measures the gap.
 
 ## Database terms
 
@@ -46,8 +42,6 @@ Terms as used in this repo. Source: `agent-memory-benchmark-guide.pdf`. If code,
 - **mongot**: MongoDB's separate search process. It follows change streams, so vector search is eventually consistent.
 - **Post-filter vs pre-filter**: pgvector applies `WHERE session_id` after the index scan, which can return fewer than k rows. Mongo `$vectorSearch` pre-filters on fields indexed as `filter`.
 - **Iterative scan**: pgvector 0.8+ option (`hnsw.iterative_scan`) that keeps scanning until k rows pass the filter.
-- **Backpressure**: the service caps in-flight requests with a semaphore and sheds load (HTTP 503) rather than queueing.
-
 ## Experiments
 
 | ID | Name | Priority |
@@ -56,8 +50,8 @@ Terms as used in this repo. Source: `agent-memory-benchmark-guide.pdf`. If code,
 | E2 | Filtered (per-session) recall/latency | Must |
 | E3 | Mixed read/write under concurrency | Must |
 | E4 | Read-after-write freshness (headline) | Headline |
-| E5 | Cost of each layer (direct, service, MCP) | Should |
-| E6 | Ingest and index build | Nice |
+
+E5 and E6 are cut (`docs/adr/0003-database-layer-only.md`).
 
 ## Rules, not terms (never cut)
 
