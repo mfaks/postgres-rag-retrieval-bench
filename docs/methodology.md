@@ -1,76 +1,42 @@
-# Methodology and architecture
+# Methodology
 
-Source: the build guide, kept locally as `spec.pdf` (gitignored, so it is absent from fresh clones and worktrees). This file holds what agents need from it. Read it before choosing infrastructure or designing an experiment. Terms are defined in `GLOSSARY.md`.
+Read this before choosing infrastructure or designing an experiment. Terms are defined in `GLOSSARY.md`. Record deviations as ADRs in `docs/adr/`.
 
 ## Question
 
-Which database holds up better as agent memory under concurrent load, and how fresh is what an agent reads back? pgvector (HNSW updated in the inserting transaction, strongly consistent) versus MongoDB Vector Search (index kept by a separate `mongot` process following change streams, eventually consistent).
+For RAG retrieval in a stock Postgres, how do keyword, vector and hybrid search compare on retrieval quality and latency, and does the answer change with the dataset?
 
-Everything in the guide is a hypothesis. Reports state what was measured, including results that contradict expectations.
-
-## Architecture
-
-- Load generator (Python, asyncio) calls the backend adapters directly. The guide's HTTP service, MCP server and Go port are out of scope (ADR 0003).
-- Backend adapters behind one `Backend` protocol (setup, bulk_load, write, search, close). pgvector and Mongo each implement it. Everything above this layer is backend-agnostic.
-
-## Fixed design decisions
-
-| Decision | Choice | Why |
-|---|---|---|
-| Embeddings | Precomputed public dataset; held-out vectors act as new memories | Keeps the embedding model out of the measured path |
-| Agents | Scripted asyncio tasks, no LLM in any measured run | LLM latency and nondeterminism would swamp database numbers |
-| Tenancy | Every memory has a `session_id`; every search filters by it | Realistic, and exercises filtered ANN search where the engines differ most |
-| Deployment | Both databases in Docker Compose on one machine, identical resource budget per system | Reproducible and fair. Single-node limitation is documented, not hidden |
-| Language | Python 3.12 only (ADR 0003) | Fastest path to correct numbers |
-| Mongo driver | PyMongo `AsyncMongoClient`, not Motor | Motor is deprecated |
+Everything here is a hypothesis. Reports state what was measured, including results that contradict expectations.
 
 ## Data
 
-From the build guide's Phase 1.
+- BEIR SciFact (about 5k docs, 300 test queries) and FiQA (57,638 docs, 648 test queries). Each ships a corpus, queries and qrels. Use the test split only.
+- Embed the corpus and queries once with sentence-transformers (`BAAI/bge-small-en-v1.5`). Pin the model revision, cache the vectors and record both. Embedding is not in the measured path.
 
-- Use a public precomputed embedding dataset, 100k to 500k vectors, so load and index build take minutes, not hours.
-- L2-normalize the vectors and use cosine or inner-product similarity in both databases.
-- Split into three disjoint sets: base (preloaded), held-out (written during runs) and queries.
-- Assign every base and held-out vector a `session_id` (for example 1,000 sessions) with a skewed distribution: a few heavy sessions, many light ones.
-- Compute exact top-k (k = 10) per (session, query) by brute force over that session's vectors.
+## Methods
 
-## Experiments
+Each method is one SQL query against the same table, in the `pgvector/pgvector` image with no other extensions.
 
-| ID | Question | Vary | Measure | Priority |
-|---|---|---|---|---|
-| E1 | Recall/latency frontier, unfiltered | `ef_search` / `numCandidates` | recall@10, p50/p99 | Baseline |
-| E2 | Same, filtered by session | heavy vs light session; pgvector iterative scan on/off | recall@10, p50/p99, rows scanned | Must |
-| E3 | Mixed read/write under concurrency | agents 1 to 128; write ratio 0.2/0.5/0.8 | p50/p99 per op type, throughput, errors, CPU | Must |
-| E4 | Read-after-write freshness | background load 0/16/64 agents | lag distribution, timeout rate | Headline |
+1. Keyword: Postgres full-text search with `websearch_to_tsquery`, a GIN index and `ts_rank_cd`. This is not true BM25.
+2. Vector: pgvector HNSW, cosine distance on L2-normalized vectors. Fixed settings: `m = 16`, `ef_construction = 64`, `ef_search = 100`.
+3. Hybrid: methods 1 and 2 merged by reciprocal rank fusion (k = 60, equal weights) in one query.
 
-E5 (cost of each layer) and E6 (ingest and index build) are cut (ADR 0003).
+## Metrics
 
-If time is short, cut open-loop mode and label every chart closed-loop.
+- Quality: nDCG@10 (the BEIR standard) and recall@20 (comparable with Anthropic's 1 − recall@20), computed against qrels, with bootstrap 95% confidence intervals over queries.
+- Latency: p50 per method, from at least 3 timing repeats.
+- Reference: published BM25 nDCG@10 for both datasets from the BEIR paper, quoted, not rerun.
 
-Never cut: matched recall, E4 freshness, the Limitations section.
+## Rules
 
-## Methodology rules
-
-- **Compare at matched recall.** Pick a recall target (for example 0.95) and compare latency at the parameter setting where both engines reach it. Latency without recall is meaningless.
-- **Tune both engines comparably.** Same HNSW graph degree and build effort where the knobs exist.
-- **Warm up, then measure.** Discard the first minute. Report whether data fits in memory.
-- **Same resources, pinned versions.** Identical total CPU/memory per system, exact image tags, hardware recorded in `results/env.json` at the start of every run.
-- **At least 3 repeats per point.** Show the spread.
-- **Prove the client isn't the bottleneck.** Track client CPU. If it nears 100%, scale out processes and say so.
-- **Mind coordinated omission.** Closed-loop load hides tail latency. Include an open-loop run (fixed arrival rate, latency measured from the scheduled send time) and label every chart with its mode.
-- **Report tails, not means.** Never average percentiles across runs: pool raw samples, or report the median of per-run p99 with the spread.
-- **Publish raw data and configs.** Anyone should be able to rerun a chart. Every run is a named config in `config/experiments.yaml`, not CLI flags. Raw per-operation latencies go to Parquet and are never pre-aggregated.
-
-## Experiment details that are easy to get wrong
-
-- **Freshness probe (E4):** write, then poll search until the memory's id appears in the top 10 (membership, not rank 1; ANN may not return an exact self-match first). Poll interval limits resolution, so state it. Expectation (hypothesis): pgvector visible on the first poll, Mongo lagging as write rate rises. Report what is seen.
-- **pgvector:** build the HNSW index after bulk load, since inserting into an existing graph is far slower. Watch `maintenance_work_mem`. Filtered queries need `hnsw.iterative_scan` (0.8+) or recall drops when the filter is selective.
-- **Mongo:** the vector index builds asynchronously. Poll `list_search_indexes()` until queryable before benchmarking. Filter fields must be declared as `filter` in the index definition.
+- Same table, same machine and a pinned image tag for every method. Record hardware in `results/env.json` per run.
+- Warm the cache before timing. State whether the data fits in memory.
+- Check HNSW once against an exact scan on FiQA, so vector quality is not an index artefact. Report the result in one README sentence.
+- One script writes one CSV of per-query results. Never pre-aggregate.
 
 ## Known limitations to carry into the README
 
-- Single node: no replication, sharding, or dedicated search nodes. Results describe single-node behavior.
-- Docker Desktop on macOS adds a VM layer. Note it when it applies.
-- Simulated agents, not real LLM agents.
-- Agents call the database adapters directly. Real agents would go through a service or MCP layer, whose overhead is not measured.
-- Freshness resolution is bounded by the poll interval.
+- `ts_rank_cd` is not BM25, so keyword scores are likely a lower bound.
+- Single node, small corpora. Results describe this scale only.
+- One embedding model. Another model can change the vector and hybrid numbers.
+- Docker Desktop on macOS adds a VM layer to latency. Note it when it applies.
