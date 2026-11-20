@@ -7,23 +7,10 @@ services:
       POSTGRES_DB: bench
     ports: ["5432:5432"]
     volumes: [pgdata:/var/lib/postgresql/data]
-    deploy:
-      resources:
-        limits: {cpus: "4", memory: 8g}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U bench -d bench"]
       interval: 5s
       retries: 20
 
-  mongo:
-    image: mongodb/mongodb-atlas-local:8.3.8-20261014T135244Z
-    ports: ["27017:27017"]
-    volumes: [mongodata:/data/db, mongot:/data/mongot]
-    deploy:
-      resources:
-        limits: {cpus: "4", memory: 8g}
-
 volumes:
   pgdata:
-  mongodata:
-  mongot:
