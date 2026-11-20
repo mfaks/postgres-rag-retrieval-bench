@@ -1,18 +1,15 @@
 [project]
-name = "agent-memory-bench"
+name = "postgres-rag-retrieval-bench"
 version = "0.1.0"
-description = "pgvector vs MongoDB Vector Search as agent memory under concurrent load"
+description = "Keyword, vector and hybrid RAG retrieval in stock Postgres: quality and latency"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "asyncpg==0.32.0",
     "pgvector==0.5.1",
-    "pymongo==4.19.0",
     "numpy==2.5.4",
     "pandas==3.0.6",
-    "pyarrow==26.0.0",
     "matplotlib==3.11.2",
     "psutil==7.2.2",
-    "pyyaml==6.0.3",
 ]
 
 [tool.uv]

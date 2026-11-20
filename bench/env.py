@@ -26,7 +26,6 @@ def image_digests(images: dict[str, str]) -> dict[str, str]:
 
 
 def write_env(path: Path = Path("results/env.json")) -> dict:
-    # `docker compose config` reads COMPOSE_FILE from the environment, so the CI override applies.
     services = json.loads(_docker("compose", "config", "--format", "json"))["services"]
     env = {
         "hardware": {
