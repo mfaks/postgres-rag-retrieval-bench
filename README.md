@@ -17,14 +17,14 @@ Every number in the post includes contextual chunks: an LLM writes 50 to 100 tok
 | Rank fusion of both lists | Reciprocal rank fusion in one SQL query |
 | 1 − recall@20 across four domains | nDCG@10 and recall@20 on two BEIR datasets with labelled relevance (qrels) |
 | Contextual chunks written by an LLM | Not used: plain chunks only |
-| Reranking the top 150 | Not used |
+| Reranking the top 150 | Local cross-encoder (`bge-reranker-base`) reranks the top 100 hybrid results |
 
-**What this project does not cover.** Contextual chunks, reranking, true BM25, embedding-model comparisons, answer generation, and scale beyond one node. It measures one retrieval layer of a RAG system, carefully. It does not reproduce Anthropic's pipeline.
+**What this project does not cover.** Contextual chunks, hosted rerankers, true BM25, embedding-model comparisons, answer generation, and scale beyond one node. It measures one retrieval layer of a RAG system, carefully. It does not reproduce Anthropic's pipeline.
 
 ## Design
 
 - **Data:** BEIR SciFact (about 5k scientific abstracts, 300 test queries) and FiQA (57,638 financial posts, 648 test queries). Each ships relevance labels.
-- **Methods:** keyword (full-text), vector (pgvector HNSW) and hybrid (RRF, k = 60), each one SQL query against the same table.
+- **Methods:** keyword (full-text), vector (pgvector HNSW) and hybrid (RRF, k = 60), each one SQL query against the same table, plus hybrid + rerank (a local cross-encoder reorders the top 100 hybrid results).
 - **Metrics:** nDCG@10 and recall@20 with bootstrap confidence intervals, and p50 query latency.
 - **Reference:** published BM25 nDCG@10 for both datasets, from the [BEIR paper](https://arxiv.org/abs/2104.08663), quoted, not rerun.
 
@@ -41,5 +41,6 @@ make test   # unit tests and a database smoke test
 
 - Keyword search uses `ts_rank_cd`, not BM25, so keyword scores are likely a lower bound.
 - One embedding model. Another model can change the vector and hybrid numbers.
+- Reranking only reorders the top 100 hybrid results, so it cannot recover documents hybrid search missed.
 - Single node and small corpora. Results describe this scale only.
 - Docker Desktop on macOS adds a VM layer to latency.

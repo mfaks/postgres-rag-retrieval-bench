@@ -20,11 +20,12 @@ Each method is one SQL query against the same table, in the `pgvector/pgvector` 
 1. Keyword: Postgres full-text search with `websearch_to_tsquery`, a GIN index and `ts_rank_cd`. This is not true BM25.
 2. Vector: pgvector HNSW, cosine distance on L2-normalized vectors. Fixed settings: `m = 16`, `ef_construction = 64`, `ef_search = 100`.
 3. Hybrid: methods 1 and 2 merged by reciprocal rank fusion (k = 60, equal weights) in one query.
+4. Hybrid + rerank: the top 100 results of method 3, reordered by a local cross-encoder (`BAAI/bge-reranker-base`, revision pinned). Reranking runs in Python, outside Postgres. See ADR 0002.
 
 ## Metrics
 
 - Quality: nDCG@10 (the BEIR standard) and recall@20 (comparable with Anthropic's 1 − recall@20), computed against qrels, with bootstrap 95% confidence intervals over queries.
-- Latency: p50 per method, from at least 3 timing repeats.
+- Latency: p50 per method, from at least 3 timing repeats. For method 4, latency includes the hybrid query and the reranking step. Record the reranker device.
 - Reference: published BM25 nDCG@10 for both datasets from the BEIR paper, quoted, not rerun.
 
 ## Rules
