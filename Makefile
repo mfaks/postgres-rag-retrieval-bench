@@ -1,4 +1,4 @@
-.PHONY: up test lint
+.PHONY: up test lint hooks
 
 up:
 	docker compose up -d --wait
@@ -10,3 +10,6 @@ lint:
 
 test:
 	uv run pytest
+
+hooks:
+	git config core.hooksPath .githooks
