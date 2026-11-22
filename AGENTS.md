@@ -14,4 +14,4 @@ Follow [Conventional Commits](https://www.conventionalcommits.org/): `<type>(<op
 
 ## Checks
 
-There is no CI, to avoid Actions charges on this private repo. Before pushing, run `make up`, then `make lint` and `make test`.
+There is no CI, to avoid Actions charges on this private repo. A pre-push hook starts Postgres and runs `make lint` and `make test`. Enable it once per clone with `make hooks`. Docker must be running to push.
