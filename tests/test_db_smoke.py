@@ -1,4 +1,4 @@
-"""Insert one row in pgvector and vector-search it. Needs `make up`."""
+"""Insert one row in Postgres and vector-search it. Needs `make up`."""
 
 import asyncpg
 from pgvector.asyncpg import register_vector

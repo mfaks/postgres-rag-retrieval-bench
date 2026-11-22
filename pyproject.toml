@@ -1,14 +1,12 @@
 [project]
 name = "postgres-rag-retrieval-bench"
 version = "0.1.0"
-description = "Keyword, vector and hybrid RAG retrieval in stock Postgres: quality and latency"
+description = "Replicate Contextual Retrieval in stock Postgres: quality, latency and cost per technique"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "asyncpg==0.32.0",
     "pgvector==0.5.1",
     "numpy==2.5.4",
-    "pandas==3.0.6",
-    "matplotlib==3.11.2",
     "psutil==7.2.2",
 ]
 

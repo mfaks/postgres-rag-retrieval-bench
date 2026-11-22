@@ -8,15 +8,13 @@ Issues are tracked in GitHub Issues on mfaks/postgres-rag-retrieval-bench, manag
 
 Uses the five default triage labels (needs-triage, needs-info, ready-for-agent, ready-for-human, wontfix). See `docs/agents/triage-labels.md`.
 
-### Commits
-
-See `AGENTS.md` (Conventional Commits).
+### Commits and checks
 
 @AGENTS.md
 
-### Methodology
+### Scope and methodology
 
-Read `docs/methodology.md` before choosing infrastructure or designing an experiment, and record deviations as ADRs in `docs/adr/`.
+Scope is `docs/adr/0003-replicate-contextual-retrieval.md`, the only ADR in force. Read `docs/methodology.md` before choosing infrastructure or designing an experiment, and record deviations as new ADRs in `docs/adr/`, starting at 0004.
 
 ### Domain docs
 

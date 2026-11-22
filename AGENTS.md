@@ -5,11 +5,11 @@
 Follow [Conventional Commits](https://www.conventionalcommits.org/): `<type>(<optional scope>): <summary>`.
 
 - Types: `feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `chore`, `build`.
-- Scope is the area touched: `readme`, `bench`, `retrieval`, `compose`, `adr`.
+- Scope is the area touched: `readme`, `docs`, `adr`, `bench`, `retrieval`, `compose`.
 - Summary in the imperative, lowercase, no trailing period, under about 72 characters.
 - Breaking changes: add `!` after the type or a `BREAKING CHANGE:` footer.
 - PR titles use the same format, since PRs are squash-merged.
-- Example: `feat(retrieval): add hybrid rrf query`.
+- Example: `feat(retrieval): add hybrid rank fusion query`.
 
 ## Checks
 
