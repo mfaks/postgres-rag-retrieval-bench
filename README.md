@@ -21,6 +21,14 @@ Every number in the post includes contextual chunks: an LLM writes 50 to 100 tok
 
 **What this project does not cover.** Contextual chunks, hosted rerankers, true BM25, embedding-model comparisons, answer generation, and scale beyond one node. It measures one retrieval layer of a RAG system, carefully. It does not reproduce Anthropic's pipeline.
 
+## Sources and inspiration
+
+- [Introducing Contextual Retrieval](https://www.anthropic.com/news/contextual-retrieval) (Anthropic, 2024): the findings this project tests.
+- [Enhancing RAG with Contextual Retrieval](https://platform.claude.com/cookbook/capabilities-contextual-embeddings-guide) (Claude cookbook): the runnable version of the post. It uses 737 chunks from 9 codebases and 248 queries, and reports Pass@5/10/20 at each stage: baseline, contextual embeddings, contextual BM25 hybrid and reranking. It also gives the cost of contextualizing chunks with prompt caching.
+- [Retrieval Augmented Generation guide](https://github.com/anthropics/claude-cookbooks/blob/main/capabilities/retrieval_augmented_generation/guide.ipynb) (Claude cookbook): a RAG eval over the Claude docs with 100 synthetic questions. It scores retrieval (precision, recall, MRR) separately from end-to-end answers, then adds summary indexing and reranking with Claude.
+- [A New Document Summary Index for LLM-powered QA Systems](https://www.llamaindex.ai/blog/a-new-document-summary-index-for-llm-powered-qa-systems-9a32ece2f9ec) (LlamaIndex): an LLM writes a summary for each document, retrieval matches the query against the summaries, and the matching document's chunks are returned.
+- [BEIR](https://arxiv.org/abs/2104.08663): the datasets and the published BM25 reference numbers.
+
 ## Design
 
 - **Data:** BEIR SciFact (about 5k scientific abstracts, 300 test queries) and FiQA (57,638 financial posts, 648 test queries). Each ships relevance labels.
