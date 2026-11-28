@@ -38,7 +38,7 @@ Every model runs through OpenRouter, so one API key covers the project.
 - **Metrics:** Pass@5/10/20 with bootstrap confidence intervals, each step's gain next to the cookbook's, p50 SQL latency, rerank latency, and indexing and per-query cost in dollars.
 - **Reproducibility:** contexts and rerank results are committed under `cache/`. Embeddings are cached locally and cost well under $1 to rebuild.
 
-Details are in [`docs/methodology.md`](docs/methodology.md). The scope decision is in [`docs/adr/0003-replicate-contextual-retrieval.md`](docs/adr/0003-replicate-contextual-retrieval.md).
+Details are in [`docs/methodology.md`](docs/methodology.md). The scope decision is in [`docs/adr/0001-replicate-contextual-retrieval.md`](docs/adr/0001-replicate-contextual-retrieval.md).
 
 ## Run
 

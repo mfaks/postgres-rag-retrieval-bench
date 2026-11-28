@@ -5,7 +5,7 @@ How agents use this repo's domain documentation.
 ## Before exploring, read these
 
 - `GLOSSARY.md` at the repo root.
-- `docs/adr/`. ADR 0003 is the only ADR in force and defines the scope.
+- `docs/adr/`. ADR 0001 is the only ADR in force and defines the scope.
 - `docs/methodology.md` for the operational rules.
 
 The repo is single-context. Code lives in `bench/`, tests in `tests/`.
@@ -18,8 +18,8 @@ If the concept you need is not in the glossary, either you are inventing languag
 
 ## Flag ADR conflicts
 
-If your output contradicts ADR 0003, say so explicitly instead of overriding it silently:
+If your output contradicts ADR 0001, say so explicitly instead of overriding it silently:
 
-> _Contradicts ADR 0003 (rank fusion weights), but worth reopening because…_
+> _Contradicts ADR 0001 (rank fusion weights), but worth reopening because…_
 
-Record an accepted change as a new ADR, starting at 0004.
+Record an accepted change as a new ADR, starting at 0002.

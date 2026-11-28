@@ -1,6 +1,6 @@
 # Methodology
 
-Read this before choosing infrastructure or designing an experiment. Scope and the reasons for it are in `docs/adr/0003-replicate-contextual-retrieval.md`. Terms are defined in `GLOSSARY.md`. Record deviations as new ADRs in `docs/adr/`, starting at 0004.
+Read this before choosing infrastructure or designing an experiment. Scope and the reasons for it are in `docs/adr/0001-replicate-contextual-retrieval.md`. Terms are defined in `GLOSSARY.md`. Record deviations as new ADRs in `docs/adr/`, starting at 0002.
 
 ## Question
 

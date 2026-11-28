@@ -1,8 +1,8 @@
-# 0003. Replicate Contextual Retrieval in stock Postgres
+# 0001. Replicate Contextual Retrieval in stock Postgres
 
 Status: accepted
 
-This is the only ADR in force. It defines the project's scope. ADRs 0001 and 0002 were superseded and deleted. New ADRs start at 0004.
+This is the only ADR in force. It defines the project's scope. New ADRs start at 0002.
 
 ## Decision
 
