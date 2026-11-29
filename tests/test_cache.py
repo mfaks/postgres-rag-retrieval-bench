@@ -149,3 +149,22 @@ def test_rerank_cache_miss_and_hit(tmp_path: Path, monkeypatch: pytest.MonkeyPat
         )
         assert call_count == 1
         assert second == first
+
+
+def test_embeddings_truncates_on_400_context_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        batch = json.loads(request.content)["input"]
+        if any(len(text) > 100 for text in batch):
+            return httpx.Response(400, json={"error": {"message": "context length exceeded"}})
+        data = [{"index": i, "embedding": [float(len(t))]} for i, t in enumerate(batch)]
+        return httpx.Response(200, json={"data": data, "usage": {"total_tokens": 5}})
+
+    texts = ["short", "x" * 150]
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        vecs = get_or_create_embeddings(texts, cache_dir=tmp_path, batch_size=2, client=client)
+        assert vecs[0] == [5.0]
+        assert vecs[1][0] <= 100.0
