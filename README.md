@@ -1,110 +1,104 @@
 # postgres-rag-retrieval-bench
 
-A replication of Anthropic's Contextual Retrieval in the Postgres a team already runs. How much does each technique add in retrieval quality, and what does it cost in latency and dollars?
+Can you replicate Anthropic's Contextual Retrieval inside the Postgres database your team already runs? How much retrieval quality does each technique add, and what does it cost in latency and dollars?
 
-Status: complete (`results/2026-11-29T03-03-34Z/`, 248 codebase queries on Postgres 17 + pgvector 0.8.1).
+This benchmark rebuilds Anthropic's six-step Contextual Retrieval ladder inside stock Postgres 17 with `pgvector` 0.8.1. It evaluates 248 codebase queries over 737 code chunks from the [Claude cookbook](https://platform.claude.com/cookbook/capabilities-contextual-embeddings-guide) (90 files across 9 repositories). Each step adds one change at a time so its retrieval quality, median query latency, and API cost can be measured separately.
+
+## What this benchmark measures
+
+- **Vector search:** converting each code chunk and query into a numeric embedding vector and retrieving the closest matches by cosine similarity in `pgvector`.
+- **Contextual chunks:** prepending a short LLM-written summary of where each chunk sits inside its source file before embedding and indexing it.
+- **Hybrid search:** combining vector search with Postgres full-text search (FTS) using weighted rank fusion (`0.8 / vector_rank + 0.2 / keyword_rank`) in one SQL query.
+- **Reranking:** sending the top 100 retrieved chunks to a dedicated reranker model (`cohere/rerank-v3.5`) to reorder them for higher top-5 precision.
+- **Pass@k:** the share of correct ("golden") chunks found in the top `k` results, averaged across all 248 queries.
 
 ## Results
 
-### Key takeaways
-- **Haiku contextualization is the highest-ROI step ($0.14 one-off, 0 ms extra query latency):** on `mongodb/voyage-4`, Pass@20 jumps from **93.99% → 97.31%** (+3.32 pts, cutting retrieval failures by **55%**). On the smaller open model `baai/bge-base-en-v1.5`, Pass@20 jumps **80.05% → 94.66%** (+14.61 pts), outperforming raw `voyage-4`.
-- **Stock Postgres FTS (`ts_rank_cd` at 0.8 / 0.2 fusion) barely moved the needle on code:** +0.41 pts Pass@5 on raw chunks (+0.13 pts on contextual chunks) and 0 pts at Pass@20, compared with +0.94 pts Pass@20 for Elasticsearch BM25 in the cookbook.
-- **Cohere reranking stacks on top for top-5 precision, at real latency and dollar cost:** `cohere/rerank-v3.5` pushes the full pipeline to **91.87% Pass@5** (+2.41 pts), **95.46% Pass@10**, and **98.08% Pass@20** (1.92% failure rate), adding ~684–829 ms network latency and ~$0.0022/query.
+Prepending an LLM-written context to each chunk with Claude Haiku 5.5 is the highest-value step ($0.14 one-off, 0 ms extra query latency). On `mongodb/voyage-4`, it lifts Pass@20 from **93.99% to 97.31%** (+3.32 pts) and cuts retrieval failures by **55%**. Stock Postgres full-text search (FTS) barely moves the needle on code (+0.00 to +0.41 pts), while Cohere reranking adds top-5 precision (**91.87% Pass@5**, **98.08% Pass@20**) at a cost of ~829 ms and ~$0.0021 per query.
 
-### Pass@k, 95% bootstrap CIs, and latency
+### Contextual chunks beat upgrading the embedding model
 
-| Model | Technique | Pass@5 | Pass@10 | Pass@20 | SQL p50 | Rerank p50 |
-|---|---|---:|---:|---:|---:|---:|
-| `mongodb/voyage-4` | `vector` | 86.20% [82.1, 90.0] | 91.52% [88.2, 94.4] | 93.99% [91.3, 96.4] | 1.50 ms | — |
-| `mongodb/voyage-4` | `contextual_vector` | 89.33% [85.6, 92.8] | 95.30% [92.7, 97.5] | 97.31% [95.3, 99.0] | 1.49 ms | — |
-| `mongodb/voyage-4` | `hybrid` | 86.61% [82.6, 90.3] | 91.52% [88.2, 94.4] | 93.99% [91.3, 96.4] | 1.77 ms | — |
-| `mongodb/voyage-4` | `contextual_hybrid` | 89.46% [85.8, 92.9] | 95.30% [92.7, 97.5] | 97.31% [95.3, 99.0] | 2.21 ms | — |
-| `mongodb/voyage-4` | `hybrid_rerank` | 87.78% [83.8, 91.4] | 91.60% [88.3, 94.5] | 94.50% [92.0, 96.8] | 1.75 ms | 684 ms |
-| `mongodb/voyage-4` | `contextual_hybrid_rerank` | **91.87%** [88.6, 94.8] | **95.46%** [92.9, 97.6] | **98.08%** [96.3, 99.5] | 1.81 ms | 829 ms |
-| `baai/bge-base-en-v1.5` | `vector` | 68.28% [62.6, 73.8] | 75.36% [70.1, 80.3] | 80.05% [75.2, 84.6] | 1.31 ms | — |
-| `baai/bge-base-en-v1.5` | `contextual_vector` | 84.46% [80.2, 88.5] | 90.19% [86.6, 93.5] | 94.66% [91.8, 97.1] | 1.30 ms | — |
-| `baai/bge-base-en-v1.5` | `hybrid` | 68.69% [63.0, 74.1] | 75.36% [70.1, 80.3] | 80.05% [75.2, 84.6] | 1.59 ms | — |
-| `baai/bge-base-en-v1.5` | `contextual_hybrid` | 84.59% [80.4, 88.6] | 90.59% [87.1, 93.8] | 94.66% [91.8, 97.1] | 2.02 ms | — |
+Haiku contextualization pays off even more on smaller open-weight embeddings. On `baai/bge-base-en-v1.5`, Pass@20 jumps from **80.05% to 94.66%** (+14.61 pts). That lets contextualized `bge-base-en-v1.5` beat raw `voyage-4` (93.99%) at one tenth the embedding cost.
 
-### Step gains vs. Claude cookbook (percentage points)
+![Haiku contextualization delivers the biggest retrieval gain](results/summary.png)
 
-| Step | Ours (`voyage-4`) Δ5 / Δ10 / Δ20 | Cookbook (`voyage-2`) Δ5 / Δ10 / Δ20 |
-|---|---:|---:|
-| Vector → Contextual vector | +3.12 / +3.78 / +3.32 | +7.20 / +5.19 / +4.23 |
-| Contextual vector → Contextual hybrid | +0.13 / +0.00 / +0.00 | +0.74 / -0.03 / +0.94 |
-| Contextual hybrid → + Rerank | +2.41 / +0.17 / +0.77 | +3.29 / +2.95 / +2.22 |
-| Full ladder (Vector → Contextual hybrid + rerank) | +5.67 / +3.95 / +4.09 | +11.23 / +8.11 / +7.39 |
+Left: `mongodb/voyage-4` retrieval scores across the monotonic contextual ladder. Right: Pass@20 comparison showing contextualized `bge-base-en-v1.5` surpassing raw `voyage-4`.
 
-*Note: the cookbook reranks contextual vector results with `rerank-english-v3.0`, reaching 92.15% / 95.26% / 97.45% from a lower `voyage-2` baseline (80.92% / 87.15% / 90.06%).*
+| Model | Technique | Pass@5 | Pass@20 | SQL p50 | Rerank p50 |
+| :--- | :--- | ---: | ---: | ---: | ---: |
+| `mongodb/voyage-4` | `vector` | 86.20% | 93.99% | 1.50 ms | n/a |
+| `mongodb/voyage-4` | `contextual_vector` | 89.33% | 97.31% | 1.49 ms | n/a |
+| `mongodb/voyage-4` | `contextual_hybrid` | 89.46% | 97.31% | 2.21 ms | n/a |
+| `mongodb/voyage-4` | `contextual_hybrid_rerank` | **91.87%** | **98.08%** | 1.81 ms | 829 ms |
+| `baai/bge-base-en-v1.5` | `vector` | 68.28% | 80.05% | 1.31 ms | n/a |
+| `baai/bge-base-en-v1.5` | `contextual_vector` | 84.46% | 94.66% | 1.30 ms | n/a |
 
-### Measured API cost (from OpenRouter usage logs)
+Full 10-row tables with 95% bootstrap confidence intervals, API costs, and all query-flip examples are in [docs/results.md](docs/results.md#results).
 
-| Component | Model | Records | Total cost | Unit cost |
-|---|---|---:|---:|---:|
-| Chunk contexts (one-off, prompt-cached) | `anthropic/claude-haiku-5.5` | 737 | $0.1433 | $0.00019/chunk |
-| Embeddings (one-off) | `mongodb/voyage-4` | 1,706 | $0.0191 | $0.00001/text |
-| Embeddings sweep (one-off) | `baai/bge-base-en-v1.5` | 1,706 | $0.0019 | $0.000001/text |
-| Rerank: `hybrid_rerank` (per query) | `cohere/rerank-v3.5` | 248 | $0.5710 | $0.00230/query |
-| Rerank: `contextual_hybrid_rerank` (per query) | `cohere/rerank-v3.5` | 248 | $0.5250 | $0.00212/query |
+### Postgres full-text search vs. Elasticsearch BM25, and the reranking trade-off
 
-### Error analysis (notable query flips)
-- **Exact keyword rescue (`voyage-4` vector → hybrid, Pass@5):** `+1` improved, `0` regressed — Q79 (*`What is a known caveat with "threadsafe" style death tests?`*) jumped `0.00 → 1.00` because `"threadsafe"` matched directly in Postgres FTS.
-- **Document context rescue (`voyage-4` vector → contextual_vector, Pass@20):** `+18` improved, `-1` regressed — e.g. Q60 (*`What encryption schemes do the tests cover?`*, `0.00 → 1.00`). On `bge-base-en-v1.5`, contextualization improved **48 queries** and regressed only **2**.
-- **Rerank precision & recovery (`voyage-4` contextual_hybrid → + rerank, Pass@5):** `+13` improved, `-5` regressed — including rescuing Q44 (*`What is the purpose of the getTarget method?`*, the sole Pass@20 regression from contextualization) back to `1.00` in the top 5.
+Anthropic's cookbook pairs embeddings with Elasticsearch BM25 (the standard keyword ranking function) and reports +0.94 pts at Pass@20 from hybrid fusion. Stock Postgres FTS (`ts_rank_cd` over a Generalized Inverted Index, or GIN, with 0.8 / 0.2 rank fusion) added only +0.41 pts at Pass@5 on raw chunks, +0.13 pts on contextual chunks, and 0.00 pts at Pass@20. It still rescued exact-token queries like Q79 (*`What is a known caveat with "threadsafe" style death tests?`*), which jumped from `0.00` to `1.00` at Pass@5.
 
-## What this replicates
+Adding `cohere/rerank-v3.5` over the top 100 fused results lifted Pass@5 by +2.41 pts (improving 13 queries, regressing 5) and cut the Pass@20 failure rate to **1.92%**. That precision comes with real runtime cost: local Postgres SQL finishes in 1.5 to 2.2 ms, while the rerank network call adds 684 to 829 ms and ~$0.0021 to $0.0023 per query.
 
-[Introducing Contextual Retrieval](https://www.anthropic.com/news/contextual-retrieval) (Anthropic, September 19, 2024) argues that embeddings alone miss exact matches. Its example is a query for "Error code TS-999": an embedding model finds content about error codes in general but can miss the exact `TS-999` match. The post adds three fixes: an LLM-written context for each chunk before indexing, BM25 beside embeddings with rank fusion, and a reranker. Measured as 1 − recall@20 across codebases, fiction, arXiv papers and science papers, the full pipeline cut retrieval failures from 5.7% to 1.9%. The post reports that the gains stack.
+![Postgres FTS trails Elasticsearch BM25 on code; Cohere reranking trades ~830 ms for top-5 precision](results/step_gains_and_latency.png)
 
-This project rebuilds that ladder one step at a time, inside one stock Postgres, on the cookbook's own dataset. Each step's gain and cost can be read off separately and set next to the cookbook's gain for the same step.
+Left: Pass@20 step gains compared against the Claude cookbook (`voyage-2` + Elasticsearch BM25). Right: median end-to-end query latency on `mongodb/voyage-4`.
 
-| Cookbook | This project |
-|---|---|
-| Elasticsearch BM25 | Postgres full-text search (`tsvector`, GIN, `ts_rank_cd`). Not true BM25. |
-| `voyage-2` embeddings | `voyage-4`, plus a sweep with the small open model `bge-base-en-v1.5` |
-| Weighted rank fusion (0.8 / 0.2) | The same formula, in one SQL query |
-| Contexts written by Claude Haiku | Claude Haiku 5.5 with prompt caching |
-| Cohere `rerank-english-v3.0` over contextual vector results | Cohere `rerank-v3.5` over the top 100 fused results |
-| Pass@5/10/20 on 248 codebase queries | The same dataset and metric, with bootstrap confidence intervals |
+## Limitations
 
-Every model runs through OpenRouter, so one API key covers the project.
+- Stock Postgres keyword search uses `ts_rank_cd`, not true BM25. Hybrid scores are not a like-for-like match with the cookbook's Elasticsearch setup.
+- Reranking uses `cohere/rerank-v3.5` over the top 100 hybrid results rather than `rerank-english-v3.0` over contextual vector results. It cannot recover chunks that hybrid retrieval missed.
+- OpenRouter does not serve `voyage-2`, so we embed with `voyage-4`. Step gains are the comparable numbers, not raw absolute scores.
+- `baai/bge-base-en-v1.5` has a 512-token context window. Longer contextualized code chunks were progressively truncated before embedding.
+- Hosted models on OpenRouter cannot be pinned. Results are tied to the run date (`2026-11-29`) and this single 737-chunk codebase dataset.
+- Docker Desktop on macOS adds a virtual machine (VM) layer to SQL latency. Rerank latency is mostly network round-trip time.
 
-**Not covered.** A second database or dataset, local models, answer generation, RAG frameworks, true BM25, and scale beyond 737 chunks.
+## How it works
 
-## Sources and inspiration
+- [`bench/data.py`](bench/data.py) loads the 737 code chunks and 248 queries from the Claude cookbook dataset (MIT license).
+- [`bench/openrouter.py`](bench/openrouter.py) calls Claude Haiku 5.5, Voyage-4, BGE, and Cohere through OpenRouter with a JSONL disk cache (`cache/llm/` and `cache/rerank/` are committed).
+- [`bench/retrieval.py`](bench/retrieval.py) runs exact `pgvector` cosine scans and single-query Postgres FTS + vector rank fusion (`0.8 / vector_rank + 0.2 / keyword_rank`) against one table.
+- [`bench/run.py`](bench/run.py) executes the six-step ladder, writes per-query results to `results/<run_id>/per_query.csv`, and [`bench/report.py`](bench/report.py) computes Pass@k, 95% bootstrap confidence intervals, and query-flip error analysis.
 
-- [Introducing Contextual Retrieval](https://www.anthropic.com/news/contextual-retrieval) (Anthropic, 2024): the findings this project tests.
-- [Enhancing RAG with Contextual Retrieval](https://platform.claude.com/cookbook/capabilities-contextual-embeddings-guide) (Claude cookbook): the runnable version of the post, and the source of the dataset. It uses 737 chunks from 90 files in 9 repositories, and 248 queries, and reports Pass@5/10/20 at each stage: baseline, contextual embeddings, contextual BM25 hybrid and reranking. It also gives the cost of contextualizing chunks with prompt caching.
-- [Retrieval Augmented Generation guide](https://github.com/anthropics/claude-cookbooks/blob/main/capabilities/retrieval_augmented_generation/guide.ipynb) (Claude cookbook): a RAG eval over the Claude docs with 100 synthetic questions. It scores retrieval separately from end-to-end answers, then adds summary indexing and reranking with Claude. Inspiration for the summary-index stretch goal.
-- [A New Document Summary Index for LLM-powered QA Systems](https://www.llamaindex.ai/blog/a-new-document-summary-index-for-llm-powered-qa-systems-9a32ece2f9ec) (LlamaIndex): an LLM writes a summary for each document, retrieval matches the query against the summaries, and the matching document's chunks are returned. Also inspiration for the stretch goal.
+See [docs/results.md](docs/results.md) for full tables and costs, [docs/methodology.md](docs/methodology.md) for experimental rules, [docs/adr/0001-replicate-contextual-retrieval.md](docs/adr/0001-replicate-contextual-retrieval.md) for scope decisions, and [GLOSSARY.md](GLOSSARY.md) for term definitions.
 
-## Design
+## Setup
 
-- **Data:** the cookbook's codebase dataset (737 chunks from 90 files, 248 queries, MIT license).
-- **Ladder:** vector → contextual vector → hybrid → contextual hybrid → hybrid + rerank → contextual hybrid + rerank. Each step changes one thing.
-- **Embedding sweep:** steps 1 to 4 with `voyage-4` and `bge-base-en-v1.5`, to see whether the gains depend on the model.
-- **Metrics:** Pass@5/10/20 with bootstrap confidence intervals, each step's gain next to the cookbook's, p50 SQL latency, rerank latency, and indexing and per-query cost in dollars.
-- **Reproducibility:** contexts and rerank results are committed under `cache/`. Embeddings are cached locally and cost well under $1 to rebuild.
-
-Details are in [`docs/methodology.md`](docs/methodology.md). The scope decision is in [`docs/adr/0001-replicate-contextual-retrieval.md`](docs/adr/0001-replicate-contextual-retrieval.md).
-
-## Run
-
-```sh
+```bash
 make hooks                       # once per clone: run lint and tests before every push
-make up                          # start Postgres with pgvector and record the environment
+make up                          # start Postgres 17 + pgvector and record env.json
 make test                        # unit tests and Postgres integration tests
 uv run python -m bench.run       # run the ladder (reuses committed caches)
 uv run python -m bench.report    # regenerate Markdown tables and error analysis
 ```
 
-## Limitations
+See [Reproduce](docs/results.md#reproduce) for cache details and chart regeneration (`python3 scripts/plot_results.py`).
 
-- Keyword search uses `ts_rank_cd`, not BM25, so keyword and hybrid scores are not a like-for-like match with the cookbook.
-- The reranker is `rerank-v3.5` over fused results. The cookbook uses `rerank-english-v3.0` over contextual vector results.
-- The cookbook embeds with `voyage-2`, which OpenRouter does not serve. This project uses `voyage-4`, so absolute scores differ. Step gains are the comparable numbers.
-- `baai/bge-base-en-v1.5` has a 512-token context window; chunks exceeding 512 tokens (mainly contextualized code chunks) were progressively truncated before embedding.
-- Reranking only reorders the top 100 hybrid results, so it cannot recover chunks hybrid search missed.
-- Hosted models cannot be pinned. Results are tied to the run date.
-- One dataset of 737 chunks. Results describe this scale and domain only.
-- Docker Desktop on macOS adds a VM layer to SQL latency. Rerank latency is mostly network.
+<details>
+<summary>Repository layout</summary>
+
+```text
+.
+├── README.md                                       # Executive summary and setup
+├── docs/
+│   ├── results.md                                  # Short-paper report: full tables, costs, error analysis, reproduce steps
+│   ├── methodology.md                              # Experimental design, SQL rules, and metrics
+│   └── adr/0001-replicate-contextual-retrieval.md  # Scope decision record
+├── GLOSSARY.md                                     # Retrieval and metric definitions
+├── AGENTS.md                                       # Repo conventions and verified commands
+├── Makefile                                        # One-command up, test, lint, and hooks entrypoints
+├── docker-compose.yml                              # Pinned Postgres 17 + pgvector 0.8.1 container
+├── bench/                                          # Dataset loader, OpenRouter client, Postgres retrieval, runner, report
+├── scripts/
+│   └── plot_results.py                             # Regenerates results/*.png from per_query.csv
+├── results/                                        # Committed per_query.csv, env.json, and PNG charts
+├── cache/                                          # Committed LLM contexts and rerank responses
+└── tests/                                          # Unit and Postgres integration tests
+```
+
+</details>
+
+## License
+
+MIT License. See [LICENSE](LICENSE).
