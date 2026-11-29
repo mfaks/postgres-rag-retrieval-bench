@@ -2,7 +2,55 @@
 
 A replication of Anthropic's Contextual Retrieval in the Postgres a team already runs. How much does each technique add in retrieval quality, and what does it cost in latency and dollars?
 
-Status: in progress. No results yet.
+Status: complete (`results/2026-11-29T03-03-34Z/`, 248 codebase queries on Postgres 17 + pgvector 0.8.1).
+
+## Results
+
+### Key takeaways
+- **Haiku contextualization is the highest-ROI step ($0.14 one-off, 0 ms extra query latency):** on `mongodb/voyage-4`, Pass@20 jumps from **93.99% → 97.31%** (+3.32 pts, cutting retrieval failures by **55%**). On the smaller open model `baai/bge-base-en-v1.5`, Pass@20 jumps **80.05% → 94.66%** (+14.61 pts), outperforming raw `voyage-4`.
+- **Stock Postgres FTS (`ts_rank_cd` at 0.8 / 0.2 fusion) barely moved the needle on code:** +0.41 pts Pass@5 on raw chunks (+0.13 pts on contextual chunks) and 0 pts at Pass@20, compared with +0.94 pts Pass@20 for Elasticsearch BM25 in the cookbook.
+- **Cohere reranking stacks on top for top-5 precision, at real latency and dollar cost:** `cohere/rerank-v3.5` pushes the full pipeline to **91.87% Pass@5** (+2.41 pts), **95.46% Pass@10**, and **98.08% Pass@20** (1.92% failure rate), adding ~684–829 ms network latency and ~$0.0022/query.
+
+### Pass@k, 95% bootstrap CIs, and latency
+
+| Model | Technique | Pass@5 | Pass@10 | Pass@20 | SQL p50 | Rerank p50 |
+|---|---|---:|---:|---:|---:|---:|
+| `mongodb/voyage-4` | `vector` | 86.20% [82.1, 90.0] | 91.52% [88.2, 94.4] | 93.99% [91.3, 96.4] | 1.50 ms | — |
+| `mongodb/voyage-4` | `contextual_vector` | 89.33% [85.6, 92.8] | 95.30% [92.7, 97.5] | 97.31% [95.3, 99.0] | 1.49 ms | — |
+| `mongodb/voyage-4` | `hybrid` | 86.61% [82.6, 90.3] | 91.52% [88.2, 94.4] | 93.99% [91.3, 96.4] | 1.77 ms | — |
+| `mongodb/voyage-4` | `contextual_hybrid` | 89.46% [85.8, 92.9] | 95.30% [92.7, 97.5] | 97.31% [95.3, 99.0] | 2.21 ms | — |
+| `mongodb/voyage-4` | `hybrid_rerank` | 87.78% [83.8, 91.4] | 91.60% [88.3, 94.5] | 94.50% [92.0, 96.8] | 1.75 ms | 684 ms |
+| `mongodb/voyage-4` | `contextual_hybrid_rerank` | **91.87%** [88.6, 94.8] | **95.46%** [92.9, 97.6] | **98.08%** [96.3, 99.5] | 1.81 ms | 829 ms |
+| `baai/bge-base-en-v1.5` | `vector` | 68.28% [62.6, 73.8] | 75.36% [70.1, 80.3] | 80.05% [75.2, 84.6] | 1.31 ms | — |
+| `baai/bge-base-en-v1.5` | `contextual_vector` | 84.46% [80.2, 88.5] | 90.19% [86.6, 93.5] | 94.66% [91.8, 97.1] | 1.30 ms | — |
+| `baai/bge-base-en-v1.5` | `hybrid` | 68.69% [63.0, 74.1] | 75.36% [70.1, 80.3] | 80.05% [75.2, 84.6] | 1.59 ms | — |
+| `baai/bge-base-en-v1.5` | `contextual_hybrid` | 84.59% [80.4, 88.6] | 90.59% [87.1, 93.8] | 94.66% [91.8, 97.1] | 2.02 ms | — |
+
+### Step gains vs. Claude cookbook (percentage points)
+
+| Step | Ours (`voyage-4`) Δ5 / Δ10 / Δ20 | Cookbook (`voyage-2`) Δ5 / Δ10 / Δ20 |
+|---|---:|---:|
+| Vector → Contextual vector | +3.12 / +3.78 / +3.32 | +7.20 / +5.19 / +4.23 |
+| Contextual vector → Contextual hybrid | +0.13 / +0.00 / +0.00 | +0.74 / -0.03 / +0.94 |
+| Contextual hybrid → + Rerank | +2.41 / +0.17 / +0.77 | +3.29 / +2.95 / +2.22 |
+| Full ladder (Vector → Contextual hybrid + rerank) | +5.67 / +3.95 / +4.09 | +11.23 / +8.11 / +7.39 |
+
+*Note: the cookbook reranks contextual vector results with `rerank-english-v3.0`, reaching 92.15% / 95.26% / 97.45% from a lower `voyage-2` baseline (80.92% / 87.15% / 90.06%).*
+
+### Measured API cost (from OpenRouter usage logs)
+
+| Component | Model | Records | Total cost | Unit cost |
+|---|---|---:|---:|---:|
+| Chunk contexts (one-off, prompt-cached) | `anthropic/claude-haiku-5.5` | 737 | $0.1433 | $0.00019/chunk |
+| Embeddings (one-off) | `mongodb/voyage-4` | 1,706 | $0.0191 | $0.00001/text |
+| Embeddings sweep (one-off) | `baai/bge-base-en-v1.5` | 1,706 | $0.0019 | $0.000001/text |
+| Rerank: `hybrid_rerank` (per query) | `cohere/rerank-v3.5` | 248 | $0.5710 | $0.00230/query |
+| Rerank: `contextual_hybrid_rerank` (per query) | `cohere/rerank-v3.5` | 248 | $0.5250 | $0.00212/query |
+
+### Error analysis (notable query flips)
+- **Exact keyword rescue (`voyage-4` vector → hybrid, Pass@5):** `+1` improved, `0` regressed — Q79 (*`What is a known caveat with "threadsafe" style death tests?`*) jumped `0.00 → 1.00` because `"threadsafe"` matched directly in Postgres FTS.
+- **Document context rescue (`voyage-4` vector → contextual_vector, Pass@20):** `+18` improved, `-1` regressed — e.g. Q60 (*`What encryption schemes do the tests cover?`*, `0.00 → 1.00`). On `bge-base-en-v1.5`, contextualization improved **48 queries** and regressed only **2**.
+- **Rerank precision & recovery (`voyage-4` contextual_hybrid → + rerank, Pass@5):** `+13` improved, `-5` regressed — including rescuing Q44 (*`What is the purpose of the getTarget method?`*, the sole Pass@20 regression from contextualization) back to `1.00` in the top 5.
 
 ## What this replicates
 
@@ -43,9 +91,11 @@ Details are in [`docs/methodology.md`](docs/methodology.md). The scope decision 
 ## Run
 
 ```sh
-make hooks  # once per clone: run lint and tests before every push
-make up     # start Postgres with pgvector and record the environment
-make test   # unit tests and a database smoke test
+make hooks                       # once per clone: run lint and tests before every push
+make up                          # start Postgres with pgvector and record the environment
+make test                        # unit tests and Postgres integration tests
+uv run python -m bench.run       # run the ladder (reuses committed caches)
+uv run python -m bench.report    # regenerate Markdown tables and error analysis
 ```
 
 ## Limitations
@@ -53,6 +103,7 @@ make test   # unit tests and a database smoke test
 - Keyword search uses `ts_rank_cd`, not BM25, so keyword and hybrid scores are not a like-for-like match with the cookbook.
 - The reranker is `rerank-v3.5` over fused results. The cookbook uses `rerank-english-v3.0` over contextual vector results.
 - The cookbook embeds with `voyage-2`, which OpenRouter does not serve. This project uses `voyage-4`, so absolute scores differ. Step gains are the comparable numbers.
+- `baai/bge-base-en-v1.5` has a 512-token context window; chunks exceeding 512 tokens (mainly contextualized code chunks) were progressively truncated before embedding.
 - Reranking only reorders the top 100 hybrid results, so it cannot recover chunks hybrid search missed.
 - Hosted models cannot be pinned. Results are tied to the run date.
 - One dataset of 737 chunks. Results describe this scale and domain only.
