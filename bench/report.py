@@ -69,7 +69,6 @@ def generate_report(run_dir: Path, cache_dir: Path = Path("cache")) -> str:
     means: dict[tuple[str, str], tuple[float, float, float]] = {}
     out: list[str] = [f"# Benchmark report (`{run_dir.name}`)", ""]
 
-    # 1. Main results table
     out.append("## Pass@k, 95% bootstrap CIs, and latency")
     out.append("")
     out.append("| Model | Technique | Pass@5 | Pass@10 | Pass@20 | SQL p50 | Rerank p50 |")
@@ -95,7 +94,6 @@ def generate_report(run_dir: Path, cache_dir: Path = Path("cache")) -> str:
                 f"| {sql_p50:.2f} ms | {rr_str} |"
             )
 
-    # 2. Step-gain comparison vs cookbook
     out.extend(["", "## Step gains vs. Claude cookbook (percentage points)", ""])
     out.append("| Step | Ours (`voyage-4`) Δ5 / Δ10 / Δ20 | Cookbook (`voyage-2`) Δ5 / Δ10 / Δ20 |")
     out.append("|---|---:|---:|")
@@ -116,7 +114,6 @@ def generate_report(run_dir: Path, cache_dir: Path = Path("cache")) -> str:
         c_str = " / ".join(_fmt_delta(b - a) for a, b in zip(c_prev, c_curr, strict=True))
         out.append(f"| {label} | {o_str} | {c_str} |")
 
-    # 3. Measured OpenRouter costs
     out.extend(["", "## Measured API cost (from OpenRouter usage logs)", ""])
     out.append("| Component | Model | Records | Total cost | Unit cost |")
     out.append("|---|---|---:|---:|---:|")
@@ -159,7 +156,6 @@ def generate_report(run_dir: Path, cache_dir: Path = Path("cache")) -> str:
         unit_cost = f"${cost / count:.5f}/{unit}" if count else "—"
         out.append(f"| {label} | `{model}` | {count} | ${cost:.4f} | {unit_cost} |")
 
-    # 4. Error-analysis query flips
     eval_path = DEFAULT_DATA_DIR / EVAL_FILE
     if eval_path.exists():
         queries = {q.query_id: q.text for q in load_queries(eval_path)}

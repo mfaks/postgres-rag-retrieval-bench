@@ -152,7 +152,6 @@ async def _evaluate_model(
             }
         )
 
-    # Rows 1-4: SQL-only techniques
     sql_techniques = (
         ("vector", False, False),
         ("contextual_vector", True, False),
@@ -176,7 +175,6 @@ async def _evaluate_model(
                 )
             record(technique, query, keys, sql_ms)
 
-    # Rows 5-6: Hybrid + rerank (main embedding model only)
     if run_rerank:
         rerank_techniques = (
             ("hybrid_rerank", False, raw_text_by_key),

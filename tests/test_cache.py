@@ -37,7 +37,6 @@ def test_contexts_cache_groups_by_doc_hits_and_resumes(
         Document(doc_id="doc_1", original_uuid="u1", content="full doc 1"),
         Document(doc_id="doc_2", original_uuid="u2", content="full doc 2"),
     ]
-    # Intentionally interleave doc_1 and doc_2 chunks to verify grouping by doc_id.
     chunks = [
         Chunk(chunk_id="c1", doc_id="doc_1", original_uuid="u1", original_index=0, content="a"),
         Chunk(chunk_id="c2", doc_id="doc_2", original_uuid="u2", original_index=0, content="b"),
@@ -47,17 +46,14 @@ def test_contexts_cache_groups_by_doc_hits_and_resumes(
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
         first = get_or_create_contexts(docs, chunks, cache_dir=tmp_path, client=client)
         assert len(calls) == 3
-        # doc_1 chunks should be sent back-to-back so prompt caching hits on the document.
         doc_texts = [c["messages"][0]["content"][0]["text"] for c in calls]
         assert doc_texts[0] == doc_texts[1]
         assert calls[0]["messages"][0]["content"][0]["cache_control"] == {"type": "ephemeral"}
 
-        # Second call hits cache with 0 network calls.
         second = get_or_create_contexts(docs, chunks, cache_dir=tmp_path, client=client)
         assert len(calls) == 3
         assert second == first
 
-        # Adding one new chunk makes only 1 additional API call.
         extra = Chunk(
             chunk_id="c4", doc_id="doc_2", original_uuid="u2", original_index=1, content="d"
         )
@@ -80,7 +76,6 @@ def test_embeddings_cache_dedups_batches_and_reorders(
         body = json.loads(request.content)
         batch = body["input"]
         calls.append(batch)
-        # Return embeddings in reverse index order to verify sorting by `index`.
         data = [
             {"index": i, "embedding": [float(len(text)), float(i)]}
             for i, text in reversed(list(enumerate(batch)))
@@ -90,14 +85,12 @@ def test_embeddings_cache_dedups_batches_and_reorders(
     texts = ["alpha", "beta", "alpha", "gamma"]
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
         first = get_or_create_embeddings(texts, cache_dir=tmp_path, batch_size=2, client=client)
-        # 3 unique texts with batch_size=2 -> 2 batches: ["alpha", "beta"] and ["gamma"].
         assert calls == [["alpha", "beta"], ["gamma"]]
         assert first[0] == first[2]
         assert first[0][0] == float(len("alpha"))
         assert first[1][0] == float(len("beta"))
         assert first[3][0] == float(len("gamma"))
 
-        # Second call hits cache with 0 additional HTTP requests.
         second = get_or_create_embeddings(texts, cache_dir=tmp_path, batch_size=2, client=client)
         assert len(calls) == 2
         assert second == first

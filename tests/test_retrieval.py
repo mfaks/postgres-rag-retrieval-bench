@@ -81,10 +81,6 @@ async def test_search_hybrid_weighted_rank_fusion() -> None:
     try:
         await init_schema(conn, embedding_dim=3)
         chunks = _sample_chunks()
-        # Relative to query vector [1, 0, 0]:
-        #   chunk 0 -> vec_rank 1 (score 0.8/1 = 0.80, no keyword match)
-        #   chunk 1 -> vec_rank 2 (score 0.8/2 = 0.40, no keyword match)
-        #   chunk 2 -> vec_rank 3, kw_rank 1 (score 0.8/3 + 0.2/1 = 0.467 > 0.40)
         embs = [
             [1.0, 0.0, 0.0],
             [0.9, 0.4, 0.0],
@@ -111,7 +107,6 @@ async def test_search_hybrid_contextual_fts_and_empty_keyword_fallback() -> None
             [0.9, 0.4, 0.0],
             [0.7, 0.7, 0.0],
         ]
-        # Only contextual_content for chunk 2 mentions "DiffExecutor".
         ctx_texts = [
             chunks[0].content,
             chunks[1].content,
@@ -119,15 +114,12 @@ async def test_search_hybrid_contextual_fts_and_empty_keyword_fallback() -> None
         ]
         await load_chunks(conn, chunks, embs, contextual_contents=ctx_texts)
 
-        # Raw hybrid misses "DiffExecutor" in FTS -> preserves pure vector order.
         raw_hits = await search_hybrid(conn, "DiffExecutor", [1.0, 0.0, 0.0], k=3, contextual=False)
         assert raw_hits == [("uuid-1", 0), ("uuid-1", 1), ("uuid-2", 0)]
 
-        # Contextual hybrid matches "DiffExecutor" in contextual_tsv -> boosts chunk 2.
         ctx_hits = await search_hybrid(conn, "DiffExecutor", [1.0, 0.0, 0.0], k=3, contextual=True)
         assert ctx_hits == [("uuid-1", 0), ("uuid-2", 0), ("uuid-1", 1)]
 
-        # Zero FTS matches still returns vector-ranked results cleanly.
         fallback = await search_hybrid(conn, "zzzznonexistenttoken", [1.0, 0.0, 0.0], k=3)
         assert fallback == [("uuid-1", 0), ("uuid-1", 1), ("uuid-2", 0)]
     finally:

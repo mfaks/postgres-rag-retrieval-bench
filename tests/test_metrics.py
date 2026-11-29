@@ -28,10 +28,10 @@ def test_pass_at_k_matches_cookbook_port() -> None:
         [("d9", 0), ("d9", 1), ("d9", 2), ("d9", 3), ("d9", 4)],
     ]
     golden_lists: list[list[ChunkKey]] = [
-        [("d1", 0)],  # hit at rank 1
-        [("d1", 1)],  # hit at rank 3
-        [("d3", 0), ("d3", 1), ("d3", 2), ("d3", 3)],  # 2/4 at k=2, 3/4 at k=5
-        [("d4", 0)],  # miss
+        [("d1", 0)],
+        [("d1", 1)],
+        [("d3", 0), ("d3", 1), ("d3", 2), ("d3", 3)],
+        [("d4", 0)],
     ]
 
     for k in (1, 2, 5, 10, 20):
