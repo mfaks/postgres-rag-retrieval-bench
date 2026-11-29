@@ -35,9 +35,11 @@ Left: `mongodb/voyage-4` retrieval scores across the monotonic contextual ladder
 
 Full 10-row tables with 95% bootstrap confidence intervals, API costs, and all query-flip examples are in [docs/results.md](docs/results.md#results).
 
-### Postgres full-text search vs. Elasticsearch BM25, and the reranking trade-off
+### Postgres full-text search vs. Elasticsearch BM25
 
 Anthropic's cookbook pairs embeddings with Elasticsearch BM25 (the standard keyword ranking function) and reports +0.94 pts at Pass@20 from hybrid fusion. Stock Postgres FTS (`ts_rank_cd` over a Generalized Inverted Index, or GIN, with 0.8 / 0.2 rank fusion) added only +0.41 pts at Pass@5 on raw chunks, +0.13 pts on contextual chunks, and 0.00 pts at Pass@20. It still rescued exact-token queries like Q79 (*`What is a known caveat with "threadsafe" style death tests?`*), which jumped from `0.00` to `1.00` at Pass@5.
+
+### Reranking latency and cost
 
 Adding `cohere/rerank-v3.5` over the top 100 fused results lifted Pass@5 by +2.41 pts (improving 13 queries, regressing 5) and cut the Pass@20 failure rate to **1.92%**. That precision comes with real runtime cost: local Postgres SQL finishes in 1.5 to 2.2 ms, while the rerank network call adds 684 to 829 ms and ~$0.0021 to $0.0023 per query.
 
