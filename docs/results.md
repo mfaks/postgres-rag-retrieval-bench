@@ -33,14 +33,14 @@ Left panel: monotonic retrieval ladder for `mongodb/voyage-4` across Pass@5, Pas
 
 Because the cookbook embeds with `voyage-2` (unavailable on OpenRouter) and starts from a lower baseline (80.92% / 87.15% / 90.06%), step gains are the comparable numbers rather than raw Pass@k scores.
 
-| Step | Ours (`voyage-4`) Δ5 / Δ10 / Δ20 | Cookbook (`voyage-2`) Δ5 / Δ10 / Δ20 |
+| Step | This benchmark (`voyage-4`) Δ5 / Δ10 / Δ20 | Cookbook (`voyage-2`) Δ5 / Δ10 / Δ20 |
 | :--- | ---: | ---: |
 | Vector to contextual vector | +3.12 / +3.78 / +3.32 | +7.20 / +5.19 / +4.23 |
 | Contextual vector to contextual hybrid | +0.13 / +0.00 / +0.00 | +0.74 / -0.03 / +0.94 |
 | Contextual hybrid to + rerank | +2.41 / +0.17 / +0.77 | +3.29 / +2.95 / +2.22 |
 | Full ladder (vector to contextual hybrid + rerank) | +5.67 / +3.95 / +4.09 | +11.23 / +8.11 / +7.39 |
 
-The cookbook reranks contextual vector results with `rerank-english-v3.0` and reaches 92.15% / 95.26% / 97.45%. Our pipeline reranks the top 100 contextual hybrid results with `cohere/rerank-v3.5` and reaches 91.87% / 95.46% / 98.08%.
+The cookbook reranks contextual vector results with `rerank-english-v3.0` and reaches 92.15% / 95.26% / 97.45%. This pipeline reranks the top 100 contextual hybrid results with `cohere/rerank-v3.5` and reaches 91.87% / 95.46% / 98.08%.
 
 ![Postgres FTS trails Elasticsearch BM25 on code; Cohere reranking trades ~830 ms for top-5 precision](../results/step_gains_and_latency.png)
 
@@ -65,8 +65,8 @@ Left panel: Pass@20 delta per stage compared against the cookbook's Elasticsearc
 ## What this does and does not show
 
 - Stock Postgres full-text search uses `ts_rank_cd` over a Generalized Inverted Index (GIN), not BM25. Keyword and hybrid scores are therefore not a like-for-like match with the cookbook's Elasticsearch BM25.
-- Our reranker is `cohere/rerank-v3.5` over the top 100 fused hybrid results. The cookbook uses `rerank-english-v3.0` over contextual vector results.
-- The cookbook embeds with `voyage-2`, which OpenRouter does not serve. Because we embed with `voyage-4`, absolute scores differ and step gains are the comparable metric.
+- The reranker is `cohere/rerank-v3.5` over the top 100 fused hybrid results. The cookbook uses `rerank-english-v3.0` over contextual vector results.
+- The cookbook embeds with `voyage-2`, which OpenRouter does not serve. Because this benchmark embeds with `voyage-4`, absolute scores differ and step gains are the comparable metric.
 - `baai/bge-base-en-v1.5` has a 512-token context window. Chunks exceeding 512 tokens (mostly contextualized code chunks) were progressively truncated before embedding.
 - Reranking only reorders the top 100 hybrid results. It cannot recover golden chunks that hybrid retrieval missed.
 - Hosted models on OpenRouter cannot be pinned to immutable weights. Results are tied to the run date (`2026-11-29`).

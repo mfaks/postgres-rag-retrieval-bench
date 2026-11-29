@@ -1,6 +1,6 @@
 # postgres-rag-retrieval-bench
 
-Can you replicate Anthropic's Contextual Retrieval inside the Postgres database your team already runs? How much retrieval quality does each technique add, and what does it cost in latency and dollars?
+Can Anthropic's Contextual Retrieval be replicated inside a stock Postgres database? How much retrieval quality does each technique add, and what does it cost in latency and dollars?
 
 This benchmark rebuilds Anthropic's six-step Contextual Retrieval ladder inside stock Postgres 17 with `pgvector` 0.8.1. It evaluates 248 codebase queries over 737 code chunks from the [Claude cookbook](https://platform.claude.com/cookbook/capabilities-contextual-embeddings-guide) (90 files across 9 repositories). Each step adds one change at a time so its retrieval quality, median query latency, and API cost can be measured separately.
 
@@ -49,7 +49,7 @@ Left: Pass@20 step gains compared against the Claude cookbook (`voyage-2` + Elas
 
 - Stock Postgres keyword search uses `ts_rank_cd`, not true BM25. Hybrid scores are not a like-for-like match with the cookbook's Elasticsearch setup.
 - Reranking uses `cohere/rerank-v3.5` over the top 100 hybrid results rather than `rerank-english-v3.0` over contextual vector results. It cannot recover chunks that hybrid retrieval missed.
-- OpenRouter does not serve `voyage-2`, so we embed with `voyage-4`. Step gains are the comparable numbers, not raw absolute scores.
+- OpenRouter does not serve `voyage-2`, so this benchmark embeds with `voyage-4`. Step gains are the comparable numbers, not raw absolute scores.
 - `baai/bge-base-en-v1.5` has a 512-token context window. Longer contextualized code chunks were progressively truncated before embedding.
 - Hosted models on OpenRouter cannot be pinned. Results are tied to the run date (`2026-11-29`) and this single 737-chunk codebase dataset.
 - Docker Desktop on macOS adds a virtual machine (VM) layer to SQL latency. Rerank latency is mostly network round-trip time.
