@@ -77,91 +77,57 @@ def load_summary(path: Path) -> dict[tuple[str, str], dict[str, float]]:
 
 def plot_summary(stats: dict[tuple[str, str], dict[str, float]]) -> None:
     fig, (ax1, ax2) = plt.subplots(
-        1, 2, figsize=(13.0, 5.0), gridspec_kw={"width_ratios": [1.35, 1]}
+        1, 2, figsize=(11.8, 4.4), gridspec_kw={"width_ratios": [1.35, 1]}
     )
-    fig.subplots_adjust(wspace=0.32, top=0.79, bottom=0.16, left=0.07, right=0.94)
+    fig.subplots_adjust(wspace=0.34, top=0.77, bottom=0.16, left=0.07, right=0.95)
 
     ladder = [
-        ("vector", "Vector\n(baseline)"),
-        ("contextual_vector", "+ Contextual\nchunks"),
-        ("contextual_hybrid", "+ Postgres\nhybrid FTS"),
-        ("contextual_hybrid_rerank", "+ Cohere\nrerank"),
+        ("vector", "Vector"),
+        ("contextual_vector", "+ Context"),
+        ("contextual_hybrid", "+ Hybrid"),
+        ("contextual_hybrid_rerank", "+ Rerank"),
     ]
     x = np.arange(len(ladder))
     p5 = [stats[("mongodb/voyage-4", k)]["p5"] for k, _ in ladder]
-    p10 = [stats[("mongodb/voyage-4", k)]["p10"] for k, _ in ladder]
     p20 = [stats[("mongodb/voyage-4", k)]["p20"] for k, _ in ladder]
 
-    ax1.plot(x, p20, marker="o", linewidth=2.4, color=BLUE)
-    ax1.plot(x, p10, marker="s", linewidth=2.0, color=TEAL)
-    ax1.plot(x, p5, marker="^", linewidth=2.0, color=AMBER)
+    ax1.plot(x, p20, marker="o", linewidth=2.5, markersize=7, color=BLUE)
+    ax1.plot(x, p5, marker="o", linewidth=2.5, markersize=7, color=AMBER)
 
-    ax1.set_xticks(x, [lbl for _, lbl in ladder], fontsize=9.2)
-    ax1.set_ylabel("Retrieval score (%)")
+    ax1.set_xticks(x, [lbl for _, lbl in ladder], fontsize=9.8)
+    ax1.set_ylabel("Retrieval accuracy (%)")
     ax1.set_ylim(84, 100.5)
     ax1.set_xlim(-0.25, len(ladder) - 0.15)
-    ax1.set_title("Voyage-4 retrieval ladder (Pass@5, 10, 20)", loc="left", pad=10)
+    ax1.set_title("Voyage-4 accuracy by stage", loc="left", pad=10)
     ax1.grid(axis="x", visible=False)
 
-    end_labels = [
-        (p20[-1], f"Pass@20  {p20[-1]:.1f}%", BLUE),
-        (p10[-1], f"Pass@10  {p10[-1]:.1f}%", TEAL),
-        (p5[-1], f"Pass@5   {p5[-1]:.1f}%", AMBER),
-    ]
-    for y_val, text, color in end_labels:
-        ax1.text(
-            x[-1] + 0.10,
-            y_val,
-            text,
-            va="center",
-            ha="left",
-            fontsize=9,
-            color=color,
-            fontweight="bold",
-        )
+    ax1.text(x[-1] + 0.12, p20[-1], "Pass@20", va="center", ha="left", fontsize=9.5, color=BLUE, fontweight="bold")
+    ax1.text(x[-1] + 0.12, p5[-1], "Pass@5", va="center", ha="left", fontsize=9.5, color=AMBER, fontweight="bold")
 
-    for idx in (0, 1):
-        ax1.text(
-            x[idx],
-            p20[idx] + 0.45,
-            f"{p20[idx]:.1f}%",
-            ha="center",
-            va="bottom",
-            fontsize=8.8,
-            color=BLUE,
-        )
-        ax1.text(
-            x[idx],
-            p5[idx] - 0.85,
-            f"{p5[idx]:.1f}%",
-            ha="center",
-            va="top",
-            fontsize=8.8,
-            color=AMBER,
-        )
+    for idx in range(len(ladder)):
+        ax1.text(x[idx], p20[idx] + 0.5, f"{p20[idx]:.1f}%", ha="center", va="bottom", fontsize=9, color=BLUE, fontweight="bold")
+        ax1.text(x[idx], p5[idx] - 0.8, f"{p5[idx]:.1f}%", ha="center", va="top", fontsize=9, color=AMBER, fontweight="bold")
 
-    sweep_labels = ["Vector\n(raw)", "Contextual\nvector", "Contextual\nhybrid"]
+    sweep_labels = ["Raw vector", "With chunk context"]
     sx = np.arange(len(sweep_labels))
     w = 0.34
     v4_p20 = [
         stats[("mongodb/voyage-4", "vector")]["p20"],
         stats[("mongodb/voyage-4", "contextual_vector")]["p20"],
-        stats[("mongodb/voyage-4", "contextual_hybrid")]["p20"],
     ]
     bge_p20 = [
         stats[("baai/bge-base-en-v1.5", "vector")]["p20"],
         stats[("baai/bge-base-en-v1.5", "contextual_vector")]["p20"],
-        stats[("baai/bge-base-en-v1.5", "contextual_hybrid")]["p20"],
     ]
 
     b1 = ax2.bar(sx - w / 2, v4_p20, width=w, color=SLATE, label="voyage-4")
     b2 = ax2.bar(sx + w / 2, bge_p20, width=w, color=BLUE, label="bge-base-en-v1.5")
-    ax2.set_xticks(sx, sweep_labels)
+    ax2.set_xticks(sx, sweep_labels, fontsize=9.8)
     ax2.set_ylabel("Pass@20 (%)")
-    ax2.set_ylim(74, 106)
-    ax2.set_title("Contextualized BGE (+14.6 pts) beats raw Voyage-4", loc="left", pad=10)
+    ax2.set_ylim(74, 104)
+    ax2.set_title("Smaller model with context beats raw Voyage-4", loc="left", pad=10)
     ax2.grid(axis="x", visible=False)
-    ax2.legend(frameon=False, loc="upper left", ncol=2, fontsize=9)
+    ax2.legend(frameon=False, loc="upper left", ncol=2, fontsize=9.2)
 
     for grp in (b1, b2):
         for bar in grp:
@@ -172,20 +138,28 @@ def plot_summary(stats: dict[tuple[str, str], dict[str, float]]) -> None:
                 f"{v:.1f}%",
                 ha="center",
                 va="bottom",
-                fontsize=8.5,
+                fontsize=9,
+                fontweight="bold",
                 color="#1E293B",
             )
 
-    title = (
-        "Haiku contextualization delivers the biggest retrieval gain "
-        "($0.14 one-off, 0 ms query latency)"
+    fig.suptitle(
+        "Adding chunk context delivers the largest retrieval gain",
+        x=0.05,
+        y=0.96,
+        ha="left",
+        fontsize=13.5,
+        fontweight="bold",
+        color="#0F172A",
     )
-    subtitle = (
-        "248 codebase queries (737 chunks) in Postgres 17 + pgvector 0.8.1 · "
-        "stock Postgres FTS adds 0.0–0.4 pts; Cohere rerank lifts Pass@5 to 91.9%"
+    fig.text(
+        0.05,
+        0.885,
+        "248 codebase questions across 737 chunks in PostgreSQL 17 with pgvector",
+        ha="left",
+        fontsize=9.8,
+        color="#475569",
     )
-    fig.suptitle(title, x=0.05, y=0.95, ha="left", fontsize=13, fontweight="bold", color="#0F172A")
-    fig.text(0.05, 0.88, subtitle, ha="left", fontsize=9.3, color="#475569")
 
     out_path = RESULTS_DIR / "summary.png"
     fig.savefig(out_path, dpi=300, bbox_inches="tight", facecolor="white", pad_inches=0.2)

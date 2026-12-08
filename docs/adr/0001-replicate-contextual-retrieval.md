@@ -6,7 +6,7 @@ This is the only ADR in force. It defines the project's scope. New ADRs start at
 
 ## Decision
 
-The project replicates the technique ladder from Anthropic's Contextual Retrieval post and cookbook in one stock Postgres. It measures what each technique adds in retrieval quality, query latency and dollar cost.
+The project replicates the technique ladder from Anthropic's Contextual Retrieval post and cookbook in stock Postgres. It measures what each technique adds in retrieval quality, query latency and dollar cost.
 
 Question: in the Postgres a team already runs, how much does each Contextual Retrieval technique add, and what does it cost?
 
@@ -80,17 +80,3 @@ The OpenRouter balance is about $1.97. Estimates from OpenRouter list prices on 
 - Postgres full-text search instead of true BM25, because the question is what the Postgres a team already runs can do. The gap to the cookbook's BM25 is stated, not closed.
 - OpenRouter serves every model the ladder needs, including Cohere's reranker, so the project needs one key and no local model runtime.
 
-## Not doing
-
-- A second database, true BM25, or a vector index.
-- Local models and any local model runtime.
-- Answer generation and end-to-end answer accuracy. Retrieval only.
-- LlamaIndex or another RAG framework. A framework would hide the SQL, which is what this project measures.
-- Sweeping fusion weights, candidate counts, chunk sizes or rerankers.
-
-## Stretch goals
-
-Only after rows 1 to 6 have results:
-
-- A document summary index (an LLM summary per document, retrieve documents by summary, return their chunks).
-- BEIR SciFact as a second domain for rows 1, 3 and 5, scored with nDCG@10 against qrels.

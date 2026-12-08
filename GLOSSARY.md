@@ -1,7 +1,5 @@
 # Glossary
 
-Terms as used in this repo. If code, issues or the README use a word differently, fix the word.
-
 - **Corpus**: the 737 chunks of the codebase dataset, stored as rows in one Postgres table.
 - **Chunk**: one indexed unit of text, a slice of one code file.
 - **Document**: the code file a chunk came from. Contexts are written from the whole document.

@@ -17,7 +17,7 @@ Everything here is a hypothesis. Reports state what was measured, including resu
 
 Each technique runs against the same Postgres table, in the pinned `pgvector/pgvector` image with no other extensions.
 
-1. Vector: exact scan, cosine distance on L2-normalized vectors, no vector index.
+1. Vector: exact scan, cosine distance on L2 normalized vectors, no vector index.
 2. Contextual vector: an LLM writes a short context for each chunk from its whole document. The context is prepended to the chunk before embedding.
 3. Hybrid: vector and full-text search (`websearch_to_tsquery`, GIN, `ts_rank_cd`), 150 candidates each, fused with the cookbook's formula (score = 0.8 / vector rank + 0.2 / keyword rank, ranks from 1) in one SQL query.
 4. Contextual hybrid: technique 3 over contextual chunks. Full-text search indexes the chunk and its context.
@@ -39,20 +39,20 @@ All through OpenRouter, with `OPENROUTER_API_KEY` from `.env`.
 - Bootstrap 95% confidence intervals over queries for every Pass@k number.
 - Report each step's gain next to the cookbook's gain for the same step. Absolute scores are not comparable.
 - Latency: p50 of the SQL query per technique, at least 3 repeats. Rerank latency once, on 50 queries, network included.
-- Cost: indexing cost and per-query cost in dollars, from API token and search counts.
+- Cost: indexing cost and cost per query in dollars, from API token and search counts.
 - Reference: the cookbook's published Pass@k per stage. Quoted, not rerun.
 
 ## Rules
 
 - A unit test checks Pass@k against a port of the cookbook's `evaluate_retrieval` on a fixture before any result is reported.
 - Contexts go to `cache/llm/` and rerank results to `cache/rerank/` (both committed). Embeddings go to `cache/embeddings/` (gitignored). Record model name, run date and token or search counts. Never call a model when the cache has the answer. Embedding and context writing are not in the measured path.
-- Each run writes `results/<run_id>/` with one CSV of per-query results and its own `env.json` (from `bench.env.write_env`). `run_id` is the UTC start time. Never pre-aggregate.
+- Each run writes `results/<run_id>/` with one CSV of results for each query and its own `env.json` (from `bench.env.write_env`). `run_id` is the UTC start time. Never aggregate early.
 - Same table, same machine and a pinned image tag for every technique.
 - Warm the Postgres cache before timing.
 
 ## Known limitations to carry into the README
 
-- `ts_rank_cd` is not BM25, so keyword and hybrid scores are not a like-for-like match with the cookbook's Elasticsearch BM25.
+- `ts_rank_cd` is not BM25, so keyword and hybrid scores are not a direct match with the cookbook's Elasticsearch BM25.
 - The reranker is `rerank-v3.5` over fused results. The cookbook uses `rerank-english-v3.0` over contextual vector results.
 - Reranking only reorders the top 100 hybrid results, so it cannot recover chunks hybrid search missed.
 - The cookbook embeds with `voyage-2`. This project uses `voyage-4`, so baseline numbers can differ.
