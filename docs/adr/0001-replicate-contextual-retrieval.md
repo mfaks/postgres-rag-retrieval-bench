@@ -65,7 +65,7 @@ Every model call goes through OpenRouter. The key is `OPENROUTER_API_KEY` in `.e
 
 ### Budget
 
-The OpenRouter balance is about $1.97. Estimates from OpenRouter list prices on 2026-11-22, not measured spend:
+Estimates from OpenRouter list prices on 2026-11-22, not measured spend:
 
 - Contexts with Claude Haiku 5.5: about $0.20, from the cookbook's recorded token counts.
 - All embeddings for two models: under $0.05.
